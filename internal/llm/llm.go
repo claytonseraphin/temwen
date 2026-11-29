@@ -2,7 +2,10 @@ package llm
 
 import (
 	"context"
+	"fmt"
 	"time"
+
+	"github.com/claytonseraphin/temwen/internal/config"
 )
 
 type Message struct {
@@ -20,4 +23,13 @@ type Reply struct {
 
 type ChatModel interface {
 	Chat(ctx context.Context, messages []Message) (Reply, error)
+}
+
+func New(m config.Model) (ChatModel, error) {
+	switch m.Provider {
+	case "openai-compatible":
+		return NewOpenAIClient(m), nil
+	default:
+		return nil, fmt.Errorf("model %s: provider %q not supported yet", m.ID, m.Provider)
+	}
 }
