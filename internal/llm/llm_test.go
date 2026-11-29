@@ -11,7 +11,7 @@ func TestNew(t *testing.T) {
 		t.Fatalf("openai-compatible: unexpected error: %v", err)
 	}
 
-	if _, err := New(config.Model{ID: "claude-haiku", Provider: "anthropic"}); err != nil {
+	if _, err := New(config.Model{ID: "claude-haiku", Provider: "anthropic"}); err == nil {
 		t.Fatal("anthropic: expected an error until it's implemented, got nil")
 	}
 }
