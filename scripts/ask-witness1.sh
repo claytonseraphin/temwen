@@ -11,7 +11,7 @@ URL="${LLM_URL:-http://localhost:8080/v1/chat/completions}"
 
 jq -n \
   --rawfile system prompts/witness-1.md \
-  --rawfile sources test/sources-w1.xml \
+  --rawfile sources data/sources/sources-w1.xml \
   --arg question "$QUESTION" \
   '{
     messages: [

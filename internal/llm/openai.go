@@ -36,13 +36,16 @@ func NewOpenAIClient(m config.Model) *OpenAIClient {
 
 func (c *OpenAIClient) Chat(ctx context.Context, messages []Message) (Reply, error) {
 	body := map[string]any{
-		"model":       c.model.Model,
 		"messages":    messages,
 		"max_tokens":  c.model.MaxTokens,
 		"temperature": c.model.Temperature,
 	}
 	for k, v := range c.model.Extra {
 		body[k] = v
+	}
+
+	if c.model.Model != "" {
+		body["model"] = c.model.Model
 	}
 
 	payload, err := json.Marshal(body)
@@ -60,7 +63,7 @@ func (c *OpenAIClient) Chat(ctx context.Context, messages []Message) (Reply, err
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return Reply{}, fmt.Errorf("error while processing response: %w", err)
+		return Reply{}, fmt.Errorf("send request: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

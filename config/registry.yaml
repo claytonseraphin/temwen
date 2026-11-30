@@ -4,7 +4,7 @@ models:
   qwen-local:
     provider: openai-compatible
     url: http://localhost:8080/v1/chat/completions
-    model: default_model
+    model: ""
     max_tokens: 250
     temperature: 0.3
     timeout: 60s

@@ -151,7 +151,6 @@ func Load(path string) (*Registry, error) {
 
 		reg.Witnesses[id] = w
 	}
-	fmt.Printf("Registry: %v", reg.DefaultModel)
 
 	for id, m := range reg.Models {
 		m.ID = id
