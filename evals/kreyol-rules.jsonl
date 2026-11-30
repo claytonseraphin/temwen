@@ -1,1 +1,3 @@
 {"avoid": "sou Plèn Dinò", "prefer": "nan Plèn Dinò", "note": "Plèn Dinò is a region: 'nan Plèn Dinò'. Streets/roads take 'sou' (sou Dèlma)."}
+{"avoid": "dokiman mwen genyen pa", "prefer": ["dokiman mwen genyen yo pa", "dokiman mwen yo pa"], "note": "plural needs 'yo' before the verb"}
+{"avoid": "pa kouvèti", "prefer": ["pa kouvri"], "note": "'kouvri' is the verb (to cover); 'kouvèti' is a noun"}
