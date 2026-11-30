@@ -108,3 +108,24 @@ func TestOpenAIClientErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenAIClientOmitsEmptyModel(t *testing.T) {
+	var got map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("server could not decode request: %v", err)
+		}
+		w.Write([]byte(`{"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}]}`))
+	}))
+	defer server.Close()
+
+	// No Model set: the local server should fall back to the model it was started with.
+	client := NewOpenAIClient(config.Model{URL: server.URL, MaxTokens: 50})
+	if _, err := client.Chat(context.Background(), []Message{{Role: "user", Content: "Hello"}}); err != nil {
+		t.Fatalf("Chat returned an error: %v", err)
+	}
+
+	if _, sent := got["model"]; sent {
+		t.Errorf(`"model" was sent as %v; it should be omitted when Model is empty`, got["model"])
+	}
+}
