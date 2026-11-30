@@ -76,7 +76,7 @@ func TestLoadCasesErrors(t *testing.T) {
 			wantErr: `line 2: duplicate case_id "w1-0001"`,
 		},
 	}
-  
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := LoadCases(writeCases(t, tt.content))

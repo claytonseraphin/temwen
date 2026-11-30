@@ -42,7 +42,7 @@ func LoadCases(path string) ([]Case, error) {
 	)
 	lineNumber := 0
 
-  seen := map[string]bool{}
+	seen := map[string]bool{}
 
 	for scanner.Scan() {
 		lineNumber++
@@ -60,10 +60,10 @@ func LoadCases(path string) ([]Case, error) {
 			return nil, fmt.Errorf("%s line %d: case_id, witness and question are required", path, lineNumber)
 		}
 
-    if seen[c.CaseID] {
-    	return nil, fmt.Errorf("%s line %d: duplicate case_id %q", path, lineNumber, c.CaseID)
-    }
-    seen[c.CaseID] = true
+		if seen[c.CaseID] {
+			return nil, fmt.Errorf("%s line %d: duplicate case_id %q", path, lineNumber, c.CaseID)
+		}
+		seen[c.CaseID] = true
 
 		cases = append(cases, c)
 	}
