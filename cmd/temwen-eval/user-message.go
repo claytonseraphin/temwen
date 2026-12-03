@@ -1,9 +1,32 @@
 package main
 
 import (
-	"github.com/claytonseraphin/temwen/evals"
+	"fmt"
+	"strings"
+
+	"github.com/claytonseraphin/temwen/internal/evals"
+	"github.com/claytonseraphin/temwen/internal/sources"
 )
 
-func userMessage(c evals.Case) string {
-	return "SOURCES: (none provided)\n\nQUESTION: " + c.Question
+func userMessage(c evals.Case, srcs map[string]sources.Source) (string, error) {
+	var b strings.Builder
+
+	if len(c.SourceIDs) == 0 {
+		b.WriteString("SOURCES: (none provided)\n")
+	} else {
+		b.WriteString("SOURCES:\n")
+		for _, sourceId := range c.SourceIDs {
+			fmt.Printf("provided: %s  %s\n", sourceId, srcs[sourceId].Title)
+			s, ok := srcs[sourceId]
+			if !ok {
+				return "", fmt.Errorf("case %s: unknown source %q", c.CaseID, sourceId)
+			}
+			fmt.Fprintf(&b, "<source id=%q title=%q date=%q type=%q>\n%s\n</source>\n\n",
+				s.ID, s.Title, s.Date, s.Type, s.Text)
+		}
+	}
+
+	b.WriteString("\nQUESTION: ")
+	b.WriteString(c.Question)
+	return b.String(), nil
 }
