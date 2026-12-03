@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/claytonseraphin/temwen/evals"
 	"github.com/claytonseraphin/temwen/internal/config"
+	"github.com/claytonseraphin/temwen/internal/evals"
 	"github.com/claytonseraphin/temwen/internal/llm"
+	"github.com/claytonseraphin/temwen/internal/sources"
 )
 
 func main() {
@@ -32,6 +33,11 @@ func main() {
 		log.Fatalf("create client: %v", err)
 	}
 
+	sources, err := sources.LoadSources("data/sources/sources-w1.jsonl")
+	if err != nil {
+		log.Fatalf("load witness sources: %v", err)
+	}
+
 	cases, err := evals.LoadCases("evals/cases.jsonl")
 	if err != nil {
 		log.Fatalf("load eval cases: %v", err)
@@ -45,9 +51,13 @@ func main() {
 		}
 		ran++
 
+		content, err := userMessage(c, sources)
+		if err != nil {
+			log.Fatalf("building user content: %v", err)
+		}
 		messages := []llm.Message{
 			{Role: "system", Content: witness.PromptText},
-			{Role: "user", Content: userMessage(c)},
+			{Role: "user", Content: content},
 		}
 
 		fmt.Printf("=== %s | %s\n", c.CaseID, c.Question)
