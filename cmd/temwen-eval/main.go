@@ -9,6 +9,7 @@ import (
 	"github.com/claytonseraphin/temwen/internal/evals"
 	"github.com/claytonseraphin/temwen/internal/llm"
 	"github.com/claytonseraphin/temwen/internal/sources"
+	"github.com/claytonseraphin/temwen/internal/witness"
 )
 
 func main() {
@@ -18,7 +19,7 @@ func main() {
 		log.Fatalf("load registry: %v", err)
 	}
 
-	witness, ok := reg.Witnesses["w1"]
+	selected, ok := reg.Witnesses["w1"]
 	if !ok {
 		log.Fatalf("witness w1 not found in registry")
 	}
@@ -46,7 +47,7 @@ func main() {
 	ran, failed := 0, 0
 
 	for _, c := range cases {
-		if c.Witness != witness.ID {
+		if c.Witness != selected.ID {
 			continue
 		}
 		ran++
@@ -56,7 +57,7 @@ func main() {
 			log.Fatalf("building user content: %v", err)
 		}
 		messages := []llm.Message{
-			{Role: "system", Content: witness.PromptText},
+			{Role: "system", Content: selected.PromptText},
 			{Role: "user", Content: content},
 		}
 
@@ -69,7 +70,12 @@ func main() {
 			continue
 		}
 
+		a := witness.ParseAnswer(reply.Content)
+
+		results := evals.Check(c, a, reply.FinishReason)
+
 		fmt.Println(reply.Content)
+		fmt.Println(results)
 		fmt.Printf("--- finish: %s | tokens: %d in, %d out | latency: %s\n\n",
 			reply.FinishReason, reply.InputTokens, reply.OutputTokens, reply.Latency)
 	}
