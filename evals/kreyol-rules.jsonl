@@ -2,3 +2,6 @@
 {"avoid": "dokiman mwen genyen pa", "prefer": ["dokiman mwen genyen yo pa", "dokiman mwen yo pa"], "note": "plural needs 'yo' before the verb"}
 {"avoid": "pa kouvèti", "prefer": ["pa kouvri"], "note": "'kouvri' is the verb (to cover); 'kouvèti' is a noun"}
 {"avoid": "naskans nan esklavaj", "prefer": ["te fèt", "te pran nesans li"], "note": "literal translation of 'born into slavery'"}
+{"avoid": "nòt esklav", "prefer": ["fèt esklav"], "note": "garbled 'born a slave'"}
+{"avoid": "nèt nan esklavaj", "prefer": ["fèt esklav"], "note": "garbled 'born a slave'"}
+{"avoid": "li te vin konnen kòm", "prefer": ["yo te vin konnen l sou non"], "note": "'konnen' here means 'he knew', not 'was known as'"}
