@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -40,7 +40,7 @@ type Registry struct {
 	Witnesses    map[string]Witness `yaml:"witnesses"`
 	DefaultModel string             `yaml:"default_model"`
 	Models       map[string]Model   `yaml:"models"`
-	Glossary		 string							`yaml:"glossary"`
+	Glossary     string             `yaml:"glossary"`
 }
 
 type Era struct {
@@ -144,7 +144,7 @@ func Load(path string) (*Registry, error) {
 	rendered := ""
 	if reg.Glossary != "" {
 		entries, err := glossary.Load(filepath.Join(base, reg.Glossary))
-		if err != nil{
+		if err != nil {
 			return nil, fmt.Errorf("load glossary: %w", err)
 		}
 		rendered = glossary.Render(entries)
