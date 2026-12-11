@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
+	"time"
 
 	"github.com/claytonseraphin/temwen/internal/config"
 	"github.com/claytonseraphin/temwen/internal/evals"
@@ -11,6 +13,13 @@ import (
 	"github.com/claytonseraphin/temwen/internal/sources"
 	"github.com/claytonseraphin/temwen/internal/witness"
 )
+
+func joinOrNone(items []string) string {
+	if len(items) == 0 {
+		return "none"
+	}
+	return strings.Join(items, ", ")
+}
 
 func main() {
 	ctx := context.Background()
@@ -61,8 +70,6 @@ func main() {
 			{Role: "user", Content: content},
 		}
 
-		fmt.Printf("=== %s | %s\n", c.CaseID, c.Question)
-
 		reply, err := client.Chat(ctx, messages)
 		if err != nil {
 			fmt.Printf("ERROR: %v\n\n", err)
@@ -74,11 +81,32 @@ func main() {
 
 		results := evals.Check(c, a, reply.FinishReason)
 
-		fmt.Println(reply.Content)
-		fmt.Println(results)
-		fmt.Printf("--- finish: %s | tokens: %d in, %d out | latency: %s\n\n",
-			reply.FinishReason, reply.InputTokens, reply.OutputTokens, reply.Latency)
-	}
+		//fmt.Println(reply.Content)
+		//fmt.Println(results)
 
-	fmt.Printf("ran %d cases, %d errors\n", ran, failed)
+		ok := true
+		var failures strings.Builder
+		for _, r := range results {
+			if !r.Pass {
+				ok = false
+				fmt.Fprintf(&failures, "  x %s  %s\n", r.Name, r.Detail)
+			}
+		}
+
+		verdict := "PASS"
+		if !ok {
+			verdict = "FAIL"
+		}
+
+		fmt.Printf("provided: %s\ncited:    %s\nexpected: %s\n> %s\n%s%s  (%d tokens out, %s)\n\n",
+			joinOrNone(c.SourceIDs),
+			joinOrNone(a.Cited),
+			joinOrNone(c.Expect.ExpectedSources),
+			a.Spoken,
+			failures.String(),
+			verdict,
+			reply.OutputTokens,
+			reply.Latency.Round(100*time.Millisecond),
+		)
+	}
 }

@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/claytonseraphin/temwen/internal/glossary"
 )
 
 type Date struct{ time.Time }
@@ -37,6 +40,7 @@ type Registry struct {
 	Witnesses    map[string]Witness `yaml:"witnesses"`
 	DefaultModel string             `yaml:"default_model"`
 	Models       map[string]Model   `yaml:"models"`
+	Glossary     string             `yaml:"glossary"`
 }
 
 type Era struct {
@@ -137,12 +141,28 @@ func Load(path string) (*Registry, error) {
 
 	base := filepath.Dir(path)
 
+	rendered := ""
+	if reg.Glossary != "" {
+		entries, err := glossary.Load(filepath.Join(base, reg.Glossary))
+		if err != nil {
+			return nil, fmt.Errorf("load glossary: %w", err)
+		}
+		rendered = glossary.Render(entries)
+	}
+
 	for id, w := range reg.Witnesses {
 		w.ID = id
 
 		text, err := ReadPrompt(filepath.Join(base, w.Prompt))
 		if err != nil {
 			return nil, fmt.Errorf("witness %s: %w", id, err)
+		}
+
+		if strings.Contains(text, "{{glossary}}") {
+			if rendered == "" {
+				return nil, fmt.Errorf("witness %s: prompt uses {{glossary}} but no glossary is configured", id)
+			}
+			text = strings.ReplaceAll(text, "{{glossary}}", rendered)
 		}
 		w.PromptText = text
 

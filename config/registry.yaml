@@ -1,4 +1,5 @@
 default_model: qwen-local
+glossary: ../data/glossary.jsonl
 
 models:
   qwen-local:
@@ -37,4 +38,4 @@ witnesses:
     prompt_version: v1
     source_shelf: w2
     handoff_to: []
-    voice: kreyol-voice-b,
+    voice: kreyol-voice-b
