@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -61,7 +62,7 @@ type Witness struct {
 }
 
 type Model struct {
-	ID          string         `yaml:"id"`
+	ID          string         `yaml:"-"`
 	Provider    string         `yaml:"provider"`
 	URL         string         `yaml:"url"`
 	Model       string         `yaml:"model"`
@@ -146,7 +147,9 @@ func Load(path string) (*Registry, error) {
 	}
 
 	var reg Registry
-	if err := yaml.Unmarshal(data, &reg); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true) // a key with no matching field is an error, not ignored
+	if err := dec.Decode(&reg); err != nil {
 		return nil, fmt.Errorf("decode registry %s: %w", path, err)
 	}
 

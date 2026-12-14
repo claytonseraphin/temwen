@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,6 +24,42 @@ func TestLoad(t *testing.T) {
 		}
 	}
 
+}
+
+func TestLoadRejectsUnknownKeys(t *testing.T) {
+	registry := `default_model: m1
+top_typo: x
+models:
+  m1:
+    provider: openai-compatible
+    url: http://localhost:8080
+    max_token: 250
+    id: m1
+    extra:
+      free_form: true
+witnesses:
+  w1:
+    era: { strat: "1804-01-01" }
+    prompt_typo: x
+`
+	path := filepath.Join(t.TempDir(), "registry.yaml")
+	if err := os.WriteFile(path, []byte(registry), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Load(path)
+	if err == nil {
+		t.Fatal("expected an error for unknown keys, got nil")
+	}
+	for _, key := range []string{"top_typo", "max_token", "id", "strat", "prompt_typo"} {
+		if !strings.Contains(err.Error(), "field "+key+" not found") {
+			t.Errorf("expected error to report %q, got: %v", key, err)
+		}
+	}
+	// extra is a free-form map, so its keys must not be reported.
+	if strings.Contains(err.Error(), "free_form") {
+		t.Errorf("keys under extra should be allowed, got: %v", err)
+	}
 }
 
 func TestValidate(t *testing.T) {

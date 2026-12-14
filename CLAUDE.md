@@ -59,7 +59,9 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`; `conf
 
 ## Architecture
 
-**Startup (once):** `config.Load` reads `registry.yaml` with strict decoding (`KnownFields(true)`), sets each witness/model `ID` from its map key, resolves prompt and glossary paths **relative to the registry file**, loads and renders the glossary once, replaces `{{glossary}}` in each prompt (error if the placeholder is used with no glossary), then computes `PromptVersion` as a hash of the **rendered** prompt. Then `validate` (handoff targets exist, no self-handoff) and `validateModels`.
+**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt and glossary paths **relative to the registry file**, loads and renders the glossary once, replaces `{{glossary}}` in each prompt (error if the placeholder is used with no glossary), then computes `PromptVersion` as a hash of the **rendered** prompt. Then `validate` (handoff targets exist, no self-handoff) and `validateModels`.
+
+**Era dates:** a witness's `era.end` is exclusive: the era covers dates from `start` up to, but not including, `end`, so one era's `end` can equal the next era's `start`.
 
 **Per case:** `userMessage(case, sources)` builds the user message (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason)` → report.
 
