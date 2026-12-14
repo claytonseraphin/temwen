@@ -1,0 +1,124 @@
+# CLAUDE.md — Temwen
+
+Temwen ("witness" in Haitian Kreyòl) is a voice-first, multi-agent harness in Go. AI witnesses, one per era of Haitian history, answer questions **only from curated sources** and hand off to each other across eras. The goal: explain how Haiti got where it is today, truthfully.
+
+Current phase: **Phase 1 — Witnesses 1 and 2, text only.** Voice, retrieval (Postgres + pgvector) and the orchestrator come later. See `docs/` for the design and status.
+
+---
+
+## How to work in this repo
+
+- **Explain before writing non-trivial code.** Describe the design (types, functions, where they live, why) before implementing. The owner is learning Go through this project; keep explanations concrete.
+- **Small, focused changes.** One feature or fix per change, with its tests. Don't refactor unrelated code in the same change.
+- **Before saying a task is done**, run: `gofmt -l .` (must print nothing), `go vet ./...`, `go build ./...`, `go test ./...`. CI runs the same checks.
+- **Never loosen a check or validation rule to make a test pass.** If a rule is tightened and old test data breaks, update the test data.
+- **Never edit `evals/cases.jsonl` expectations, `evals/reviews.jsonl`, `data/glossary.jsonl` or `evals/kreyol-rules.jsonl` without asking.** These encode the owner's historical and linguistic judgment.
+- **Kreyòl quality is judged by the owner, a native speaker.** Don't "correct" Kreyòl phrasing on your own; flag what looks off and ask.
+- **Before blaming a model for an answer, print exactly what it received** (the rendered system prompt and user message). Truncated or wrong inputs have caused "model failures" before.
+
+---
+
+## Commands
+
+```bash
+go test ./...                                  # all tests
+go test ./internal/evals/ -run TestCheck -v    # one package / one test (use -count=1 to bypass cache)
+go run ./cmd/temwen-eval                       # run the eval cases (from the repo root)
+gofmt -w .                                     # format
+```
+
+Local Qwen server (only when testing the `qwen-local` model):
+```bash
+mlx_lm.server --model ~/Documents/models/Qwen3.5-9B-MLX-4bit --port 8080
+```
+The Anthropic model needs `ANTHROPIC_API_KEY` exported in the shell. Never print or commit it.
+
+---
+
+## Layout
+
+```
+cmd/temwen-eval/       eval runner (package main): load → loop over cases → chat → parse → check → report
+internal/config/       registry loader (registry.yaml → Registry: witnesses, models, glossary)
+internal/glossary/     glossary Entry, Load, Render (Kreyòl terms rendered into prompts)
+internal/llm/          ChatModel interface + OpenAIClient + AnthropicClient, New(model) picks by provider
+internal/sources/      Source struct, Load → map[id]Source
+internal/witness/      Answer, ParseAnswer (spoken text + SOURCES: + HANDOFF: lines)
+internal/evals/        Case/Expect, LoadCases, CheckTurn (no case needed) and Check (case checks)
+config/registry.yaml   witnesses, models, default_model, glossary path
+prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}}
+data/glossary.jsonl    shared Kreyòl glossary
+data/sources/          source texts, one JSONL file per witness shelf
+evals/                 cases.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gitignored)
+docs/                  design docs, status, diagrams
+```
+
+Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`; `config` → `glossary`. No package imports `cmd`, and `witness` knows nothing about `evals`.
+
+---
+
+## Architecture
+
+**Startup (once):** `config.Load` reads `registry.yaml` with strict decoding (`KnownFields(true)`), sets each witness/model `ID` from its map key, resolves prompt and glossary paths **relative to the registry file**, loads and renders the glossary once, replaces `{{glossary}}` in each prompt (error if the placeholder is used with no glossary), then computes `PromptVersion` as a hash of the **rendered** prompt. Then `validate` (handoff targets exist, no self-handoff) and `validateModels`.
+
+**Per case:** `userMessage(case, sources)` builds the user message (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason)` → report.
+
+**Checks are two layers:**
+- `CheckTurn(answer, providedSourceIDs, finishReason)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent), `spoken_length` (≤ 90 words), `no_markdown`.
+- `Check(case, answer, finishReason)` = `CheckTurn` + `includes:*`, `excludes:*`, `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
+- Base checks on what was **provided** (ground truth), never only on what the model **cited** (a claim).
+
+---
+
+## Models (`config/registry.yaml`)
+
+- `openai-compatible` (mlx_lm.server, Ollama, LM Studio): requires `url`. `model` may be empty — then it is omitted and the server uses its loaded model.
+- `anthropic`: requires `model` and `api_key_env` (the **name** of the env var); `url` defaults to the Messages API. The key is read in `NewAnthropicClient`, not at load time. System messages go in the top-level `system` field; only `text` content blocks are read; `end_turn`/`stop_sequence` → `stop`, `max_tokens` → `length`.
+- `extra` is merged into the request body as-is for model-specific options.
+- **Thinking must be off for witness turns**, or it consumes `max_tokens` and returns no answer:
+  - Qwen: `extra: {chat_template_kwargs: {enable_thinking: false}}`
+  - Haiku 5.5: `extra: {thinking: {type: disabled}}`, and **no `temperature`** (rejected for this model).
+- Haiku 5.5 is the main development model. Qwen 9B stays in the evals as a future fine-tuning target; its Kreyòl and speed limits are model limits.
+
+---
+
+## Data formats
+
+All data files are **JSONL: one complete JSON object per line**, no trailing commas, no multi-line records. Loaders skip blank lines, report errors as `<path> line <n>: …`, require key fields and reject duplicate IDs.
+
+- `evals/cases.jsonl` — the test: `case_id`, `witness`, `lang`, `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`}.
+- `evals/reviews.jsonl` — what happened: `case_id`, `reviewed_at`, `model`, `prompt_version`, `model_answer`, `corrected_answer`, `issues` (tags), `notes`. Append-only.
+- `evals/kreyol-rules.jsonl` — `avoid` (a specific phrase), `prefer` (list), `note`. Rules are narrow phrases, never grammar generalizations ("sou Dèlma" is correct Kreyòl).
+- `data/glossary.jsonl` — `kreyol`, `french`, `english` (optional), `type` (person/place/term), `aliases`.
+- `data/sources/*.jsonl` — `id`, `shelf`, `title`, `date`, `type` (primary/scholarship/notes), `lang`, `rights` (list, e.g. `pd-us`, `pd-fr`, `notes`), `text` (**full text, never abbreviated with `...`**).
+
+Issue tags in use: `kreyol_phrasing`, `kreyol_grammar`, `citation_fabricated`, `citation_overlist`, `citation_missing`, `answered_without_sources`, `overstated_source`, `unsupported_claim`, `missing_fact`, `banned_content`, `too_long`, `format`, `missed_handoff`, `guessed`.
+
+---
+
+## History and truthfulness rules
+
+- Witnesses are **composite characters**, never real historical figures, and must never claim to have personally met or known anyone.
+- Facts come only from the sources in each message. No facts from model memory; if sources don't cover a question, the witness says so ("Mwen pa ka di w, paske dokiman mwen yo pa kouvri sa.") and stops.
+- Watch for **overstated sources**: e.g. the 1793 Camp Turel proclamation calls people to fight for liberty; it did not declare freedom (Sonthonax's emancipation proclamation is a different document of the same date).
+- Disputed evidence (e.g. Bois Caïman) must be presented as disputed.
+- Prompt examples use `ex-` source IDs and are marked "format only" — their facts must never leak into answers.
+
+---
+
+## Go conventions used here
+
+- Errors: short, lowercase, wrapped with `%w` and context (`fmt.Errorf("read prompt %s: %w", path, err)`). Only `main` logs and exits.
+- No package-level mutable state; functions build and return their own values (e.g. a local `add` closure in checks).
+- Comma-ok for map lookups that may miss; maps as sets (`map[string]bool`).
+- Optional config values that can legitimately be zero use pointers (e.g. `Temperature *float64`).
+- Tests: table-driven with `t.Run`; `t.TempDir()` for files; `httptest.NewServer` for HTTP clients; `t.Setenv` for env vars; check error **substrings** to confirm the right failure; compare unordered results after sorting.
+- Keep pure functions pure (`ParseAnswer`, `Render`, `CheckTurn`): no I/O inside them.
+
+---
+
+## Never
+
+- Commit secrets (`.env`, API keys), model weights, `evals/runs/`, or the full source library (`data/library/`, copyrighted texts).
+- Put copyrighted book text into `data/sources/`; use public-domain texts or the owner's own notes, and record `rights` on every source.
+- Train or fine-tune on Claude-generated answers without the owner checking Anthropic's terms first.
