@@ -1,4 +1,4 @@
-default_model: qwen-local
+default_model: claude-haiku
 glossary: ../data/glossary.jsonl
 
 models:
@@ -18,8 +18,11 @@ models:
     model: claude-haiku-5-5
     api_key_env: ANTHROPIC_API_KEY
     max_tokens: 250
-    temperature: 0.3
+    #temperature: 0.3
     timeout: 30s
+    extra:
+      thinking:
+        type: disabled
 
 
 witnesses:

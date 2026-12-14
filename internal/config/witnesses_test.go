@@ -69,8 +69,11 @@ func TestValidateModels(t *testing.T) {
 			name:         "valid config",
 			defaultModel: "qwen-local",
 			models: map[string]Model{
-				"qwen-local":   qwen,
-				"claude-haiku": {Provider: "anthropic", MaxTokens: 250},
+				"qwen-local": qwen,
+				"claude-haiku": {
+					Provider: "anthropic", Model: "claude-haiku-5-5",
+					APIKeyEnv: "ANTHROPIC_API_KEY", MaxTokens: 250,
+				},
 			},
 		},
 		{
@@ -105,7 +108,10 @@ func TestValidateModels(t *testing.T) {
 			name:         "anthropic without url is fine",
 			defaultModel: "claude-haiku",
 			models: map[string]Model{
-				"claude-haiku": {Provider: "anthropic", MaxTokens: 250},
+				"claude-haiku": {
+					Provider: "anthropic", Model: "claude-haiku-5-5",
+					APIKeyEnv: "ANTHROPIC_API_KEY", MaxTokens: 250,
+				},
 			},
 		},
 		{

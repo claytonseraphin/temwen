@@ -29,6 +29,12 @@ func New(m config.Model) (ChatModel, error) {
 	switch m.Provider {
 	case "openai-compatible":
 		return NewOpenAIClient(m), nil
+	case "anthropic":
+		c, err := NewAnthropicClient(m)
+		if err != nil {
+			return nil, err
+		}
+		return c, nil
 	default:
 		return nil, fmt.Errorf("model %s: provider %q not supported yet", m.ID, m.Provider)
 	}

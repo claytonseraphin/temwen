@@ -21,6 +21,7 @@ type Case struct {
 type Expect struct {
 	MustInclude     []string `json:"must_include"`
 	MustNotInclude  []string `json:"must_not_include"`
+	AllowedSources  []string `json:"allowed_sources"`
 	NoNumbers       bool     `json:"no_numbers"`
 	ExpectedSources []string `json:"expected_sources"`
 	ShouldHandoff   bool     `json:"should_handoff"`

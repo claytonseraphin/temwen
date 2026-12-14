@@ -78,6 +78,26 @@ func TestCheckRealRuns(t *testing.T) {
 			finish:     "stop",
 			wantFailed: []string{"handoff"},
 		},
+		{
+			name: "citing an allowed source is not over-listing",
+			c: Case{
+				SourceIDs: []string{"w1-001", "w1-002", "w1-003"},
+				Expect:    Expect{ExpectedSources: []string{"w1-003"}, AllowedSources: []string{"w1-001"}},
+			},
+			raw:        "Li te fè yon pwoklamasyon an 1793.\nSOURCES: w1-001, w1-003",
+			finish:     "stop",
+			wantFailed: nil,
+		},
+		{
+			name: "citing a provided but unallowed source is over-listing",
+			c: Case{
+				SourceIDs: []string{"w1-001", "w1-002", "w1-003"},
+				Expect:    Expect{ExpectedSources: []string{"w1-003"}, AllowedSources: []string{"w1-001"}},
+			},
+			raw:        "Li te fè yon pwoklamasyon an 1793.\nSOURCES: w1-002, w1-003",
+			finish:     "stop",
+			wantFailed: []string{"citations_overlisted"},
+		},
 	}
 
 	for _, tt := range tests {
