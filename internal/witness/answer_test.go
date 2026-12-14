@@ -50,6 +50,13 @@ func TestParseAnswer(t *testing.T) {
 			wantLine:   true,
 		},
 		{
+			name:       "bare HANDOFF without colon is spoken text, not a handoff",
+			raw:        "Mwen pa ka di w.\nHANDOFF\nSOURCES: none",
+			wantSpoken: "Mwen pa ka di w.\nHANDOFF",
+			wantHand:   "",
+			wantLine:   true,
+		},
+		{
 			name:       "missing SOURCES line",
 			raw:        "Tousen te yon gwo lidè.",
 			wantSpoken: "Tousen te yon gwo lidè.",

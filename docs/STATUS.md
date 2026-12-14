@@ -23,7 +23,7 @@ The eval runner works end to end on two models: it loads the registry (with the 
 
 ### `internal/config`: the registry (`config/registry.yaml`)
 - [x] Witnesses, models, `default_model`, and a top-level `glossary` path
-- [x] `Load`: strict YAML decoding, IDs from map keys, prompts and glossary resolved relative to the registry file, `{{glossary}}` replaced, prompt version hashed **after** the replacement
+- [x] `Load`: IDs from map keys, prompts and glossary resolved relative to the registry file, `{{glossary}}` replaced, prompt version hashed **after** the replacement
 - [x] Custom `Date` and `Duration` types; error if a prompt uses `{{glossary}}` with no glossary configured
 - [x] Validation: handoff targets exist (no self-handoff); default model exists; known provider; `openai-compatible` needs `url`; `anthropic` needs `model` and `api_key_env`; `max_tokens > 0`
 - [x] Table-driven tests for every rule
@@ -58,6 +58,10 @@ The eval runner works end to end on two models: it loads the registry (with the 
 
 ## Next
 
+- [ ] Fix the `ParseAnswer` panic on a bare `HANDOFF` line (matches the prefix without the colon, then slices past it)
+- [ ] Turn on strict registry decoding (`yaml.NewDecoder` + `KnownFields(true)`) and fix what it surfaces (leftover `prompt_version` keys, the `era: { c}` typo in w2)
+- [ ] Eval runner: print the summary (`passed / failed / errors`), count FAIL verdicts separately from API errors, exit non-zero when any case fails or errors
+- [ ] Witness 1 prompt: make sure it asks for the `HANDOFF:` line when a question is outside its era, so `should_handoff` cases can pass
 - [ ] Decide the answer-length question above; update the prompt and case `w1-0001` accordingly
 - [ ] Prompt: forbid claiming personal encounters ("Mwen menm mwen te konnen Tousen…"); ask for the main turning points the sources contain
 - [ ] `Temperature *float64` in the registry so it's sent only when set (Qwen keeps 0.3; Haiku has none)

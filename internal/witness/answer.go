@@ -32,7 +32,7 @@ func ParseAnswer(raw string) Answer {
 				}
 			}
 
-		case hasPrefixFold(line, "HANDOFF"):
+		case hasPrefixFold(line, "HANDOFF:"):
 			a.Handoff = strings.TrimSpace(line[len("HANDOFF:"):])
 
 		default:
