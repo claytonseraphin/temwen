@@ -73,9 +73,11 @@ func Check(c Case, a witness.Answer, finishReason string) []CheckResult {
 	expected := toSet(c.Expect.ExpectedSources)
 	cited := toSet(a.Cited)
 
+	allowed := toSet(c.Expect.AllowedSources)
+
 	var overlisted, missing []string
 	for _, id := range a.Cited {
-		if provided[id] && !expected[id] { // fabricated IDs are already reported by CheckTurn
+		if provided[id] && !expected[id] && !allowed[id] { // fabricated IDs are already reported by CheckTurn
 			overlisted = append(overlisted, id)
 		}
 	}

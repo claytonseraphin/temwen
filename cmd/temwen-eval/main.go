@@ -62,6 +62,7 @@ func main() {
 		ran++
 
 		content, err := userMessage(c, sources)
+		fmt.Println(content)
 		if err != nil {
 			log.Fatalf("building user content: %v", err)
 		}

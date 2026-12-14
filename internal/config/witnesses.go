@@ -67,7 +67,7 @@ type Model struct {
 	Model       string         `yaml:"model"`
 	APIKeyEnv   string         `yaml:"api_key_env"`
 	MaxTokens   int            `yaml:"max_tokens"`
-	Temperature float32        `yaml:"temperature"`
+	Temperature *float64       `yaml:"temperature"`
 	Timeout     Duration       `yaml:"timeout"`
 	Extra       map[string]any `yaml:"extra"`
 }
@@ -116,8 +116,19 @@ func (reg *Registry) validateModels() error {
 			return fmt.Errorf("model %s: unknown provider %q", id, m.Provider)
 		}
 
-		if m.Provider == "openai-compatible" && m.URL == "" {
-			return fmt.Errorf("model %s: url is required for provider %q", id, m.Provider)
+		switch m.Provider {
+		case "openai-compatible":
+			if m.URL == "" {
+				return fmt.Errorf("model %s: url is required for provider %q", id, m.Provider)
+			}
+		case "anthropic":
+			if m.Model == "" {
+				return fmt.Errorf("model %s: model is required for provider %q", id, m.Provider)
+			}
+
+			if m.APIKeyEnv == "" {
+				return fmt.Errorf("model %s: api_key_env is required for provider %q", id, m.Provider)
+			}
 		}
 
 		if m.MaxTokens <= 0 {
