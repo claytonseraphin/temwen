@@ -125,9 +125,80 @@ func TestCheckDoesNotLeakBetweenCalls(t *testing.T) {
 
 func TestCheckTurnWithoutCase(t *testing.T) {
 	a := witness.ParseAnswer("Soulèvman an te kòmanse an 1791.\nSOURCES: w1-004")
-	got := failed(CheckTurn(a, []string{"w1-003"}, "stop"))
+	got := failed(CheckTurn("Kilè soulèvman an te kòmanse?", a, []string{"w1-003"}, "stop"))
 	want := []string{"citations_fabricated"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("failed = %v, want %v", got, want)
+	}
+}
+
+func TestNumbersIn(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"none", "Mwen pa ka di w.", nil},
+		{"several in order", "An 1791, 500 moun.", []string{"1791", "500"}},
+		{"next to letters and punctuation", "(1825) w1", []string{"1825", "1"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := numbersIn(tt.in); !slices.Equal(got, tt.want) {
+				t.Errorf("numbersIn(%q) = %v, want %v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNoNumbers(t *testing.T) {
+	const question1825 = "Poukisa Lafrans te fòse Ayiti peye yon dèt an 1825?"
+
+	tests := []struct {
+		name       string
+		question   string
+		spoken     string
+		wantPass   bool
+		wantDetail string
+	}{
+		{"repeats the question's number", question1825, "Mwen pa ka di w sou dèt 1825 la.", true, ""},
+		{"number when the question has none", "Kilè soulèvman an te kòmanse?", "An 1791, ak 500 moun.", false, "1791, 500"},
+		{"no numbers", question1825, "Mwen pa ka di w.", true, ""},
+		{"different number from the question", question1825, "Se te an 1804.", false, "1804"},
+		{"only the new number is reported, once", question1825, "An 1825, 150 milyon. Wi, 150 milyon.", false, "150"},
+		{"part of the question's number is not a match", question1825, "Te gen 18 moun.", false, "18"},
+	}
+
+	// The rule must hold in both places no_numbers runs.
+	sites := []struct {
+		name string
+		c    Case
+	}{
+		{"automatic without sources", Case{}},
+		{"case flag with sources", Case{SourceIDs: []string{"w1-001"}, Expect: Expect{NoNumbers: true}}},
+	}
+
+	for _, site := range sites {
+		for _, tt := range tests {
+			t.Run(site.name+"/"+tt.name, func(t *testing.T) {
+				c := site.c
+				c.Question = tt.question
+
+				var found []CheckResult
+				for _, r := range Check(c, witness.ParseAnswer(tt.spoken+"\nSOURCES: none"), "stop") {
+					if r.Name == "no_numbers" {
+						found = append(found, r)
+					}
+				}
+				if len(found) != 1 {
+					t.Fatalf("got %d no_numbers results, want 1", len(found))
+				}
+				if found[0].Pass != tt.wantPass || found[0].Detail != tt.wantDetail {
+					t.Errorf("no_numbers = pass %v, detail %q; want pass %v, detail %q",
+						found[0].Pass, found[0].Detail, tt.wantPass, tt.wantDetail)
+				}
+			})
+		}
 	}
 }

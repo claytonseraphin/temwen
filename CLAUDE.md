@@ -66,7 +66,7 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`; `conf
 **Per case:** `userMessage(case, sources)` builds the user message (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason)` → report.
 
 **Checks are two layers:**
-- `CheckTurn(answer, providedSourceIDs, finishReason)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent), `spoken_length` (≤ 90 words), `no_markdown`.
+- `CheckTurn(question, answer, providedSourceIDs, finishReason)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent; numbers repeated from the question are allowed), `spoken_length` (≤ 90 words), `no_markdown`.
 - `Check(case, answer, finishReason)` = `CheckTurn` + `includes:*`, `excludes:*`, `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
 - Base checks on what was **provided** (ground truth), never only on what the model **cited** (a claim).
 

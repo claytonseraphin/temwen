@@ -2,8 +2,8 @@ package evals
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
-	"unicode"
 
 	"github.com/claytonseraphin/temwen/internal/witness"
 )
@@ -16,10 +16,12 @@ type CheckResult struct {
 
 const maxSpokenWords = 90
 
+var digitRun = regexp.MustCompile(`\d+`)
+
 // Live guardrails: usable on every answer, no case needed.
-// CheckTurn runs the guardrails that need no eval case: only the answer,
-// the source IDs actually sent this turn, and the finish reason.
-func CheckTurn(a witness.Answer, provided []string, finishReason string) []CheckResult {
+// CheckTurn runs the guardrails that need no eval case: only the question,
+// the answer, the source IDs actually sent this turn, and the finish reason.
+func CheckTurn(question string, a witness.Answer, provided []string, finishReason string) []CheckResult {
 	var results []CheckResult
 	add := func(name string, pass bool, detail string) {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
@@ -38,7 +40,8 @@ func CheckTurn(a witness.Answer, provided []string, finishReason string) []Check
 	add("citations_fabricated", len(fabricated) == 0, strings.Join(fabricated, ", "))
 
 	if len(provided) == 0 {
-		add("no_numbers", !strings.ContainsFunc(a.Spoken, unicode.IsDigit), "no sources were sent")
+		extra := numbersNotIn(a.Spoken, question)
+		add("no_numbers", len(extra) == 0, strings.Join(extra, ", "))
 	}
 
 	words := len(strings.Fields(a.Spoken))
@@ -50,7 +53,7 @@ func CheckTurn(a witness.Answer, provided []string, finishReason string) []Check
 
 // Check runs every CheckTurn guardrail plus the checks that need an eval case.
 func Check(c Case, a witness.Answer, finishReason string) []CheckResult {
-	results := CheckTurn(a, c.SourceIDs, finishReason)
+	results := CheckTurn(c.Question, a, c.SourceIDs, finishReason)
 	add := func(name string, pass bool, detail string) {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
 	}
@@ -66,7 +69,8 @@ func Check(c Case, a witness.Answer, finishReason string) []CheckResult {
 	// CheckTurn only adds no_numbers when no sources were sent; the flag
 	// lets a case ask for it even when sources were provided.
 	if c.Expect.NoNumbers && len(c.SourceIDs) > 0 {
-		add("no_numbers", !strings.ContainsFunc(a.Spoken, unicode.IsDigit), "required by case")
+		extra := numbersNotIn(a.Spoken, c.Question)
+		add("no_numbers", len(extra) == 0, strings.Join(extra, ", "))
 	}
 
 	provided := toSet(c.SourceIDs)
@@ -94,6 +98,25 @@ func Check(c Case, a witness.Answer, finishReason string) []CheckResult {
 		fmt.Sprintf("expected=%v got=%q", c.Expect.ShouldHandoff, a.Handoff))
 
 	return results
+}
+
+// numbersIn returns every run of digits in s, in order: "1791", "500".
+func numbersIn(s string) []string {
+	return digitRun.FindAllString(s, -1)
+}
+
+// numbersNotIn returns the numbers in answer that do not appear in question,
+// each listed once. Repeating a number from the question is not a new fact.
+func numbersNotIn(answer, question string) []string {
+	seen := toSet(numbersIn(question))
+	var extra []string
+	for _, n := range numbersIn(answer) {
+		if !seen[n] {
+			seen[n] = true
+			extra = append(extra, n)
+		}
+	}
+	return extra
 }
 
 func toSet(items []string) map[string]bool {
