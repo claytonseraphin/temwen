@@ -81,10 +81,16 @@ func ReadPrompt(path string) (string, error) {
 	return string(data), nil
 }
 
-func ComputePromptVersion(input string) string {
-	hashBytes := sha256.Sum256([]byte(input))
+// promptHashLen is how many hex characters of the hash a prompt version keeps.
+const promptHashLen = 12
 
-	return hex.EncodeToString(hashBytes[:])
+// ComputePromptVersion returns "<prompt file name>@<short hash>", for example
+// "witness-1@cc2fd71b9ef0". The hash is of the rendered prompt text.
+func ComputePromptVersion(promptPath, rendered string) string {
+	name := strings.TrimSuffix(filepath.Base(promptPath), filepath.Ext(promptPath))
+	hashBytes := sha256.Sum256([]byte(rendered))
+
+	return name + "@" + hex.EncodeToString(hashBytes[:])[:promptHashLen]
 }
 
 func (reg *Registry) validate() error {
@@ -180,7 +186,7 @@ func Load(path string) (*Registry, error) {
 		}
 		w.PromptText = text
 
-		version := ComputePromptVersion(w.PromptText)
+		version := ComputePromptVersion(w.Prompt, w.PromptText)
 		w.PromptVersion = version
 
 		reg.Witnesses[id] = w

@@ -54,6 +54,19 @@ func main() {
 		log.Fatalf("load eval cases: %v", err)
 	}
 
+	commit, dirty, err := gitState(".")
+	if err != nil {
+		log.Fatalf("read git state: %v", err)
+	}
+
+	runLog, err := evals.CreateRunLog("evals/runs", evals.RunFileName(time.Now(), selected.PromptVersion, model.ID))
+	if err != nil {
+		log.Fatalf("start run log: %v", err)
+	}
+
+	fmt.Printf("witness:        %s\nmodel:          %s\nprompt version: %s\nwriting to:     %s\n\n",
+		selected.ID, model.ID, selected.PromptVersion, runLog.Path())
+
 	// failed counts FAIL verdicts; errored counts cases with no answer to check.
 	passed, failed, errored := 0, 0, 0
 
@@ -72,16 +85,39 @@ func main() {
 			{Role: "user", Content: content},
 		}
 
+		record := evals.RunRecord{
+			CaseID:        c.CaseID,
+			Model:         model.ID,
+			PromptVersion: selected.PromptVersion,
+			GitCommit:     commit,
+			GitDirty:      dirty,
+		}
+
 		reply, err := client.Chat(ctx, messages)
 		if err != nil {
 			fmt.Printf("ERROR: %v\n\n", err)
 			errored++
+			record.Error = err.Error()
+			if err := runLog.Write(record); err != nil {
+				log.Fatalf("save run: %v", err)
+			}
 			continue
 		}
 
 		a := witness.ParseAnswer(reply.Content)
 
 		results := evals.Check(c, a, reply.FinishReason)
+
+		record.RawAnswer = reply.Content
+		record.Cited = a.Cited
+		record.Handoff = a.Handoff
+		record.Checks = results
+		record.InputTokens = reply.InputTokens
+		record.OutputTokens = reply.OutputTokens
+		record.LatencyMS = reply.Latency.Milliseconds()
+		if err := runLog.Write(record); err != nil {
+			log.Fatalf("save run: %v", err)
+		}
 
 		//fmt.Println(reply.Content)
 		//fmt.Println(results)
@@ -113,6 +149,11 @@ func main() {
 			reply.OutputTokens,
 			reply.Latency.Round(100*time.Millisecond),
 		)
+	}
+
+	// Closed here, not with defer: os.Exit below would skip a deferred call.
+	if err := runLog.Close(); err != nil {
+		log.Fatalf("save run: %v", err)
 	}
 
 	fmt.Printf("%d passed / %d failed / %d errors\n", passed, failed, errored)

@@ -9,9 +9,9 @@ import (
 )
 
 type CheckResult struct {
-	Name   string
-	Pass   bool
-	Detail string
+	Name   string `json:"name"`
+	Pass   bool   `json:"pass"`
+	Detail string `json:"detail"`
 }
 
 const maxSpokenWords = 90
