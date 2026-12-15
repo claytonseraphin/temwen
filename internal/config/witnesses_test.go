@@ -26,6 +26,17 @@ func TestLoad(t *testing.T) {
 
 }
 
+func TestComputePromptVersion(t *testing.T) {
+	// The SHA-256 of "abc" is a published test value starting ba7816bf8f01cfea.
+	got := ComputePromptVersion("../prompts/witness-1.md", "abc")
+	if want := "witness-1@ba7816bf8f01"; got != want {
+		t.Errorf("ComputePromptVersion() = %q, want %q", got, want)
+	}
+	if got == ComputePromptVersion("../prompts/witness-1.md", "abd") {
+		t.Error("different prompt text should give a different version")
+	}
+}
+
 func TestLoadRejectsUnknownKeys(t *testing.T) {
 	registry := `default_model: m1
 top_typo: x
