@@ -48,7 +48,7 @@ func TestLoadCases(t *testing.T) {
 }
 
 func TestLoadCasesErrors(t *testing.T) {
-	valid := `{"case_id": "w1-0001", "witness": "w1", "question": "Q1"}`
+	valid := `{"case_id": "w1-0001", "witness": "w1", "lang": "ht", "question": "Q1"}`
 
 	tests := []struct {
 		name    string
@@ -74,6 +74,16 @@ func TestLoadCasesErrors(t *testing.T) {
 			name:    "duplicate case_id",
 			content: valid + "\n" + valid + "\n",
 			wantErr: `line 2: duplicate case_id "w1-0001"`,
+		},
+		{
+			name:    "unknown lang",
+			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "lang": "es", "question": "Q2"}` + "\n",
+			wantErr: `line 2: unknown lang "es"`,
+		},
+		{
+			name:    "missing lang",
+			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "question": "Q2"}` + "\n",
+			wantErr: `line 2: unknown lang ""`,
 		},
 	}
 

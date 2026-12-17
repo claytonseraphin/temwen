@@ -44,6 +44,7 @@ func LoadCases(path string) ([]Case, error) {
 	lineNumber := 0
 
 	seen := map[string]bool{}
+	langs := validLangs()
 
 	for scanner.Scan() {
 		lineNumber++
@@ -59,6 +60,10 @@ func LoadCases(path string) ([]Case, error) {
 
 		if c.CaseID == "" || c.Witness == "" || c.Question == "" {
 			return nil, fmt.Errorf("%s line %d: case_id, witness and question are required", path, lineNumber)
+		}
+
+		if !langs[c.Lang] {
+			return nil, fmt.Errorf("%s line %d: unknown lang %q (want ht, fr or en)", path, lineNumber, c.Lang)
 		}
 
 		if seen[c.CaseID] {

@@ -68,7 +68,7 @@ The eval runner works end to end on two models: it loads the registry (with the 
 - [ ] `sources.Load`: reject texts ending in `...`/`…` or shorter than ~40 characters (truncated sources silently broke earlier runs)
 - [ ] Kreyòl rules check: `kreyol-rules.jsonl` loader + check in `CheckTurn`
 - [ ] Optional `refusal_with_citations` check (refusal phrase while citing sources)
-- [ ] Slice E: write each run to `evals/runs/` (JSONL with model, prompt version, all check results)
+- [x] Slice E: write each run to `evals/runs/` (JSONL with model, prompt version, all check results)
 - [ ] Command-line flags: `-witness`, `-model`, `-case`, `-v`
 - [ ] Optional: generic `readJSONL[T]` for cases, sources, glossary and rules
 - [ ] Later: LLM judge for claims substrings can't catch (overstated sources, unsupported claims); several runs per case

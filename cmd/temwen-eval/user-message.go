@@ -8,9 +8,12 @@ import (
 	"github.com/claytonseraphin/temwen/internal/sources"
 )
 
+// userMessage builds the user turn for a case: the answer language, the sources
+// and the question.
 func userMessage(c evals.Case, srcs map[string]sources.Source) (string, error) {
 	var b strings.Builder
 
+	fmt.Fprintf(&b, "LANGUAGE: %s\n", c.Lang)
 	if len(c.SourceIDs) == 0 {
 		b.WriteString("SOURCES: (none provided)\n")
 	} else {

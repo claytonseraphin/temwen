@@ -38,6 +38,7 @@ func Load(path string) ([]Entry, error) {
 	lineNumber := 0
 
 	for scanner.Scan() {
+		lineNumber++
 		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {
 			continue

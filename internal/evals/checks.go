@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/claytonseraphin/temwen/internal/witness"
 )
@@ -58,12 +60,14 @@ func Check(c Case, a witness.Answer, finishReason string) []CheckResult {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
 	}
 
-	spoken := strings.ToLower(a.Spoken)
+	pass, detail := checkLanguage(c.Lang, a.Spoken)
+	add("language", pass, detail)
+
 	for _, s := range c.Expect.MustInclude {
-		add("includes:"+s, strings.Contains(spoken, strings.ToLower(s)), "")
+		add("includes:"+s, containsPhrase(a.Spoken, s), "")
 	}
 	for _, s := range c.Expect.MustNotInclude {
-		add("excludes:"+s, !strings.Contains(spoken, strings.ToLower(s)), "")
+		add("excludes:"+s, !containsPhrase(a.Spoken, s), "")
 	}
 
 	// CheckTurn only adds no_numbers when no sources were sent; the flag
@@ -98,6 +102,40 @@ func Check(c Case, a witness.Answer, finishReason string) []CheckResult {
 		fmt.Sprintf("expected=%v got=%q", c.Expect.ShouldHandoff, a.Handoff))
 
 	return results
+}
+
+// containsPhrase reports whether phrase appears in text as whole words,
+// ignoring case: "van" is in "pran van ras", not in "vanjans". Regexp's \b is
+// not used because it only knows ASCII letters and would end a word before "è".
+func containsPhrase(text, phrase string) bool {
+	text, phrase = strings.ToLower(text), strings.ToLower(phrase)
+	if phrase == "" {
+		return false
+	}
+
+	for start := 0; ; {
+		i := strings.Index(text[start:], phrase)
+		if i < 0 {
+			return false
+		}
+		i += start
+
+		before, _ := utf8.DecodeLastRuneInString(text[:i])
+		after, _ := utf8.DecodeRuneInString(text[i+len(phrase):])
+		if !isWordRune(before) && !isWordRune(after) {
+			return true
+		}
+
+		// Part of a longer word: keep looking from the next character.
+		_, size := utf8.DecodeRuneInString(text[i:])
+		start = i + size
+	}
+}
+
+// isWordRune reports whether r can be part of a word or number. At the start or
+// end of a text, decoding gives utf8.RuneError, which is not a word rune.
+func isWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)
 }
 
 // numbersIn returns every run of digits in s, in order: "1791", "500".

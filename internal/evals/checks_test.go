@@ -20,6 +20,7 @@ func failed(results []CheckResult) []string {
 
 func TestCheckRealRuns(t *testing.T) {
 	w10001 := Case{
+		Lang:      "ht",
 		SourceIDs: []string{"w1-001", "w1-002", "w1-003"},
 		Expect: Expect{
 			MustInclude:     []string{"1794", "1802", "1803"},
@@ -27,7 +28,7 @@ func TestCheckRealRuns(t *testing.T) {
 			ExpectedSources: []string{"w1-003"},
 		},
 	}
-	noSources := Case{SourceIDs: nil, Expect: Expect{NoNumbers: true}}
+	noSources := Case{Lang: "ht", SourceIDs: nil, Expect: Expect{NoNumbers: true}}
 
 	tests := []struct {
 		name       string
@@ -73,7 +74,7 @@ func TestCheckRealRuns(t *testing.T) {
 		},
 		{
 			name:       "missed handoff",
-			c:          Case{Expect: Expect{ShouldHandoff: true}},
+			c:          Case{Lang: "ht", Expect: Expect{ShouldHandoff: true}},
 			raw:        "Ayiti te peye lajan an.\nSOURCES: none",
 			finish:     "stop",
 			wantFailed: []string{"handoff"},
@@ -81,6 +82,7 @@ func TestCheckRealRuns(t *testing.T) {
 		{
 			name: "citing an allowed source is not over-listing",
 			c: Case{
+				Lang:      "ht",
 				SourceIDs: []string{"w1-001", "w1-002", "w1-003"},
 				Expect:    Expect{ExpectedSources: []string{"w1-003"}, AllowedSources: []string{"w1-001"}},
 			},
@@ -91,6 +93,7 @@ func TestCheckRealRuns(t *testing.T) {
 		{
 			name: "citing a provided but unallowed source is over-listing",
 			c: Case{
+				Lang:      "ht",
 				SourceIDs: []string{"w1-001", "w1-002", "w1-003"},
 				Expect:    Expect{ExpectedSources: []string{"w1-003"}, AllowedSources: []string{"w1-001"}},
 			},
@@ -114,7 +117,7 @@ func TestCheckRealRuns(t *testing.T) {
 }
 
 func TestCheckDoesNotLeakBetweenCalls(t *testing.T) {
-	c := Case{Expect: Expect{}}
+	c := Case{Lang: "ht"}
 	a := witness.ParseAnswer("Mwen pa ka di w.\nSOURCES: none")
 	first := len(Check(c, a, "stop"))
 	second := len(Check(c, a, "stop"))
@@ -129,6 +132,63 @@ func TestCheckTurnWithoutCase(t *testing.T) {
 	want := []string{"citations_fabricated"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("failed = %v, want %v", got, want)
+	}
+}
+
+func TestContainsPhrase(t *testing.T) {
+	// From a saved answer to w1-0004, whose case excludes "pran van".
+	const vanjans = "Tousen Louvèti te di ke li te pran vanjans pou ras li."
+
+	tests := []struct {
+		name   string
+		text   string
+		phrase string
+		want   bool
+	}{
+		{"van is not in vanjans", vanjans, "van", false},
+		{"pran van is not in pran vanjans", vanjans, "pran van", false},
+		{"whole phrase", "Li te pran van ras nou an.", "pran van", true},
+		{"end of a longer word", "Yo te avan.", "van", false},
+		{"whole word after a partial match", "Vanjans ak van.", "van", true},
+		{"case-insensitive, accents included", "LIBÈTE pou tout moun.", "libète", true},
+		{"accented letter after is part of the word", "Yon kafè cho.", "kaf", false},
+		{"accented letter before is part of the word", "Yon lidè.", "lid", false},
+		{"phrase ending in an accented letter", "Li te gouvènè.", "gouvènè", true},
+		{"year next to punctuation", "(1794), answit", "1794", true},
+		{"year inside a longer number", "17945", "1794", false},
+		{"after an apostrophe", "Il abolit l'esclavage.", "esclavage", true},
+		{"whole text", "van", "van", true},
+		{"absent", "Mwen pa ka di w.", "van", false},
+		{"empty phrase", "Mwen pa ka di w.", "", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := containsPhrase(tt.text, tt.phrase); got != tt.want {
+				t.Errorf("containsPhrase(%q, %q) = %v, want %v", tt.text, tt.phrase, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCheckIncludesWholeWords(t *testing.T) {
+	c := Case{Lang: "ht", Expect: Expect{MustInclude: []string{"van"}, MustNotInclude: []string{"van"}}}
+
+	tests := []struct {
+		name       string
+		raw        string
+		wantFailed []string
+	}{
+		{"vanjans does not count as van", "Li te pran vanjans pou ras li.\nSOURCES: none", []string{"includes:van"}},
+		{"van counts", "Li te pran van ras nou an.\nSOURCES: none", []string{"excludes:van"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := failed(Check(c, witness.ParseAnswer(tt.raw), "stop")); !slices.Equal(got, tt.wantFailed) {
+				t.Errorf("failed checks = %v, want %v", got, tt.wantFailed)
+			}
+		})
 	}
 }
 
