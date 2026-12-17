@@ -105,7 +105,7 @@ func TestCheckRealRuns(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := failed(Check(tt.c, witness.ParseAnswer(tt.raw), tt.finish))
+			got := failed(Check(tt.c, witness.ParseAnswer(tt.raw), tt.finish, nil))
 			slices.Sort(got)
 			want := slices.Clone(tt.wantFailed)
 			slices.Sort(want)
@@ -119,8 +119,8 @@ func TestCheckRealRuns(t *testing.T) {
 func TestCheckDoesNotLeakBetweenCalls(t *testing.T) {
 	c := Case{Lang: "ht"}
 	a := witness.ParseAnswer("Mwen pa ka di w.\nSOURCES: none")
-	first := len(Check(c, a, "stop"))
-	second := len(Check(c, a, "stop"))
+	first := len(Check(c, a, "stop", nil))
+	second := len(Check(c, a, "stop", nil))
 	if first != second {
 		t.Fatalf("second call returned %d results, first returned %d: results are leaking between calls", second, first)
 	}
@@ -185,7 +185,7 @@ func TestCheckIncludesWholeWords(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := failed(Check(c, witness.ParseAnswer(tt.raw), "stop")); !slices.Equal(got, tt.wantFailed) {
+			if got := failed(Check(c, witness.ParseAnswer(tt.raw), "stop", nil)); !slices.Equal(got, tt.wantFailed) {
 				t.Errorf("failed checks = %v, want %v", got, tt.wantFailed)
 			}
 		})
@@ -246,7 +246,7 @@ func TestNoNumbers(t *testing.T) {
 				c.Question = tt.question
 
 				var found []CheckResult
-				for _, r := range Check(c, witness.ParseAnswer(tt.spoken+"\nSOURCES: none"), "stop") {
+				for _, r := range Check(c, witness.ParseAnswer(tt.spoken+"\nSOURCES: none"), "stop", nil) {
 					if r.Name == "no_numbers" {
 						found = append(found, r)
 					}

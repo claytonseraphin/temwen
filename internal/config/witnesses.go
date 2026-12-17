@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/claytonseraphin/temwen/internal/glossary"
+	"github.com/claytonseraphin/temwen/internal/kreyolrules"
 )
 
 type Date struct{ time.Time }
@@ -42,6 +43,8 @@ type Registry struct {
 	DefaultModel string             `yaml:"default_model"`
 	Models       map[string]Model   `yaml:"models"`
 	Glossary     string             `yaml:"glossary"`
+	KreyolRules  string             `yaml:"kreyol_rules"` // path to the rules file
+	Rules        []kreyolrules.Rule `yaml:"-"`            // loaded from KreyolRules
 }
 
 type Era struct {
@@ -170,6 +173,16 @@ func Load(path string) (*Registry, error) {
 		rendered = glossary.Render(entries)
 	}
 
+	renderedRules := ""
+	if reg.KreyolRules != "" {
+		rules, err := kreyolrules.Load(filepath.Join(base, reg.KreyolRules))
+		if err != nil {
+			return nil, fmt.Errorf("load kreyol rules: %w", err)
+		}
+		reg.Rules = rules
+		renderedRules = kreyolrules.Render(rules)
+	}
+
 	for id, w := range reg.Witnesses {
 		w.ID = id
 
@@ -183,6 +196,12 @@ func Load(path string) (*Registry, error) {
 				return nil, fmt.Errorf("witness %s: prompt uses {{glossary}} but no glossary is configured", id)
 			}
 			text = strings.ReplaceAll(text, "{{glossary}}", rendered)
+		}
+		if strings.Contains(text, "{{kreyol_rules}}") {
+			if renderedRules == "" {
+				return nil, fmt.Errorf("witness %s: prompt uses {{kreyol_rules}} but no kreyol rules are configured", id)
+			}
+			text = strings.ReplaceAll(text, "{{kreyol_rules}}", renderedRules)
 		}
 		w.PromptText = text
 

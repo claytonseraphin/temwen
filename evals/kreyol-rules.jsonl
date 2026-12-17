@@ -1,4 +1,4 @@
-{"avoid": "sou Plèn Dinò", "prefer": "nan Plèn Dinò", "note": "Plèn Dinò is a region: 'nan Plèn Dinò'. Streets/roads take 'sou' (sou Dèlma)."}
+{"avoid": "sou Plèn Dinò", "prefer": ["nan Plèn Dinò"], "note": "Plèn Dinò is a region: 'nan Plèn Dinò'. Streets/roads take 'sou' (sou Dèlma)."}
 {"avoid": "dokiman mwen genyen pa", "prefer": ["dokiman mwen genyen yo pa", "dokiman mwen yo pa"], "note": "plural needs 'yo' before the verb"}
 {"avoid": "pa kouvèti", "prefer": ["pa kouvri"], "note": "'kouvri' is the verb (to cover); 'kouvèti' is a noun"}
 {"avoid": "naskans nan esklavaj", "prefer": ["te fèt", "te pran nesans li"], "note": "literal translation of 'born into slavery'"}
@@ -8,3 +8,6 @@
 {"avoid": "gouvènen", "prefer": ["gouvène", "gouvènè"], "note": "not a Kreyòl word; 'gouvène' is the verb, 'gouvènè' is governor"}
 {"avoid": "li te arete", "prefer": ["yo te arete l", "yo te rive arete l"], "note": "Kreyòl has no passive; the subject is the people who arrested him."}
 {"avoid": "te abolisyon", "prefer": ["te aboli"], "note": "abolisyon is a noun; after te use the verb aboli."}
+{"avoid": "abolisyone", "prefer": ["aboli"], "note": "Not a word; the verb is aboli."}
+{"avoid": "pwomilge", "prefer": ["pibliye"], "note": "Too formal for spoken Kreyòl."}
+{"avoid": "Angle", "prefer": ["Anglè"], "note": "Spelling."}

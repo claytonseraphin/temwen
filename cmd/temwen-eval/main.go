@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"strings"
@@ -22,7 +24,23 @@ func joinOrNone(items []string) string {
 	return strings.Join(items, ", ")
 }
 
+// printPrompt writes the system prompt exactly as the model receives it, then
+// its version alone on the last line.
+func printPrompt(out io.Writer, w config.Witness) error {
+	end := "\n"
+	if strings.HasSuffix(w.PromptText, "\n") {
+		end = "" // the prompt already ends its last line
+	}
+	if _, err := fmt.Fprintf(out, "%s%s%s\n", w.PromptText, end, w.PromptVersion); err != nil {
+		return fmt.Errorf("print prompt: %w", err)
+	}
+	return nil
+}
+
 func main() {
+	showPrompt := flag.Bool("print-prompt", false, "print the rendered system prompt and its version, then exit")
+	flag.Parse()
+
 	ctx := context.Background()
 	reg, err := config.Load("config/registry.yaml")
 	if err != nil {
@@ -32,6 +50,14 @@ func main() {
 	selected, ok := reg.Witnesses["w1"]
 	if !ok {
 		log.Fatalf("witness w1 not found in registry")
+	}
+
+	// Before llm.New, so it needs no API key.
+	if *showPrompt {
+		if err := printPrompt(os.Stdout, selected); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 
 	model, ok := reg.Models[reg.DefaultModel]
@@ -106,7 +132,7 @@ func main() {
 
 		a := witness.ParseAnswer(reply.Content)
 
-		results := evals.Check(c, a, reply.FinishReason)
+		results := evals.Check(c, a, reply.FinishReason, reg.Rules)
 
 		record.RawAnswer = reply.Content
 		record.Cited = a.Cited

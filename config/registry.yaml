@@ -1,5 +1,6 @@
 default_model: claude-haiku
 glossary: ../data/glossary.jsonl
+kreyol_rules: ../evals/kreyol-rules.jsonl
 
 models:
   qwen-local:

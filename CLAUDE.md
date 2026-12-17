@@ -24,6 +24,7 @@ Current phase: **Phase 1 — Witnesses 1 and 2, text only.** Voice, retrieval (P
 go test ./...                                  # all tests
 go test ./internal/evals/ -run TestCheck -v    # one package / one test (use -count=1 to bypass cache)
 go run ./cmd/temwen-eval                       # run the eval cases (from the repo root)
+go run ./cmd/temwen-eval -print-prompt         # show exactly what the model receives as its system prompt (no API key, no model call)
 gofmt -w .                                     # format
 ```
 
@@ -41,33 +42,34 @@ The Anthropic model needs `ANTHROPIC_API_KEY` exported in the shell. Never print
 cmd/temwen-eval/       eval runner (package main): load → loop over cases → chat → parse → check → report
 internal/config/       registry loader (registry.yaml → Registry: witnesses, models, glossary)
 internal/glossary/     glossary Entry, Load, Render (Kreyòl terms rendered into prompts)
+internal/kreyolrules/  Rule, Load, Render (phrases to avoid, rendered into prompts and checked)
 internal/llm/          ChatModel interface + OpenAIClient + AnthropicClient, New(model) picks by provider
 internal/sources/      Source struct, Load → map[id]Source
 internal/witness/      Answer, ParseAnswer (spoken text + SOURCES: + HANDOFF: lines)
 internal/evals/        Case/Expect, LoadCases, CheckTurn (no case needed) and Check (case checks)
 config/registry.yaml   witnesses, models, default_model, glossary path
-prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}}
+prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}} and {{kreyol_rules}}
 data/glossary.jsonl    shared Kreyòl glossary
 data/sources/          source texts, one JSONL file per witness shelf
 evals/                 cases.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gitignored)
 docs/                  design docs, status, diagrams
 ```
 
-Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`; `config` → `glossary`. No package imports `cmd`, and `witness` knows nothing about `evals`.
+Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `kreyolrules`; `config` → `glossary`, `kreyolrules`. No package imports `cmd`, and `witness` knows nothing about `evals`.
 
 ---
 
 ## Architecture
 
-**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt and glossary paths **relative to the registry file**, loads and renders the glossary once, replaces `{{glossary}}` in each prompt (error if the placeholder is used with no glossary), then computes `PromptVersion` as `<prompt file name>@<first 12 hash characters>` (e.g. `witness-1@cc2fd71b9ef0`), hashing the **rendered** prompt. Then `validate` (handoff targets exist, no self-handoff) and `validateModels`.
+**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt, glossary and Kreyòl rules paths **relative to the registry file**, loads and renders the glossary and the rules once, replaces `{{glossary}}` and `{{kreyol_rules}}` in each prompt (error if a placeholder is used with no file configured), then computes `PromptVersion` as `<prompt file name>@<first 12 hash characters>` (e.g. `witness-1@cc2fd71b9ef0`), hashing the **rendered** prompt. Then `validate` (handoff targets exist, no self-handoff) and `validateModels`.
 
 **Era dates:** a witness's `era.end` is exclusive: the era covers dates from `start` up to, but not including, `end`, so one era's `end` can equal the next era's `start`.
 
-**Per case:** `userMessage(case, sources)` builds the user message: `LANGUAGE: <case lang>` + sources (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason)` → report.
+**Per case:** `userMessage(case, sources)` builds the user message: `LANGUAGE: <case lang>` + sources (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason, reg.Rules)` → report.
 
 **Checks are two layers:**
 - `CheckTurn(question, answer, providedSourceIDs, finishReason)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent; numbers repeated from the question are allowed), `spoken_length` (≤ 90 words), `no_markdown`.
-- `Check(case, answer, finishReason)` = `CheckTurn` + `language` (marker-word count vs. the case's `lang`; ties and answers under 5 words pass), `includes:*`, `excludes:*` (whole words or phrases, case-insensitive), `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
+- `Check(case, answer, finishReason, rules)` = `CheckTurn` + `kreyol_rules` (`ht` cases only: no `avoid` phrase in the spoken text), `language` (marker-word count vs. the case's `lang`; ties and answers under 5 words pass), `includes:*`, `excludes:*` (whole words or phrases, case-insensitive), `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
 - Base checks on what was **provided** (ground truth), never only on what the model **cited** (a claim).
 
 ---

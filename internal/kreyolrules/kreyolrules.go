@@ -1,0 +1,98 @@
+// Package kreyolrules loads the owner's Kreyòl phrasing rules and renders them
+// for witness prompts.
+package kreyolrules
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+)
+
+// Rule says which phrase to avoid and what to write instead, best choice first.
+type Rule struct {
+	Avoid  string   `json:"avoid"`
+	Prefer []string `json:"prefer"`
+	Note   string   `json:"note"`
+}
+
+// Load reads one rule per line from a JSONL file.
+func Load(path string) ([]Rule, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading kreyol rules: %w", err)
+	}
+	defer file.Close()
+
+	var rules []Rule
+	seen := map[string]bool{}
+
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(
+		make([]byte, 64*1024),
+		10*1024*1024,
+	)
+
+	lineNumber := 0
+
+	for scanner.Scan() {
+		lineNumber++
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+
+		var r Rule
+		if err := json.Unmarshal(line, &r); err != nil {
+			return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
+		}
+
+		if strings.TrimSpace(r.Avoid) == "" || len(r.Prefer) == 0 {
+			return nil, fmt.Errorf("%s line %d: avoid and prefer are required", path, lineNumber)
+		}
+		for _, p := range r.Prefer {
+			if strings.TrimSpace(p) == "" {
+				return nil, fmt.Errorf("%s line %d: prefer has an empty phrase", path, lineNumber)
+			}
+		}
+
+		// Answers are matched ignoring case, so duplicates are too.
+		key := strings.ToLower(r.Avoid)
+		if seen[key] {
+			return nil, fmt.Errorf("%s line %d: duplicate avoid: %q", path, lineNumber, r.Avoid)
+		}
+		seen[key] = true
+
+		rules = append(rules, r)
+	}
+
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("reading kreyol rules: %w", err)
+	}
+
+	return rules, nil
+}
+
+// Render returns one line per rule: Write "a" (or "b"), not "c".
+// Notes are for people and are not rendered.
+func Render(rules []Rule) string {
+	lines := make([]string, 0, len(rules))
+	for _, r := range rules {
+		var quoted []string
+		for _, p := range r.Prefer {
+			quoted = append(quoted, `"`+p+`"`)
+		}
+		if len(quoted) == 0 {
+			continue // Load never returns a rule without prefer
+		}
+
+		write := quoted[0]
+		if len(quoted) > 1 {
+			write += " (or " + strings.Join(quoted[1:], ", ") + ")"
+		}
+		lines = append(lines, fmt.Sprintf(`Write %s, not "%s".`, write, r.Avoid))
+	}
+	return strings.Join(lines, "\n")
+}

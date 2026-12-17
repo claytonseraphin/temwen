@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/claytonseraphin/temwen/internal/kreyolrules"
 	"github.com/claytonseraphin/temwen/internal/witness"
 )
 
@@ -54,7 +55,8 @@ func CheckTurn(question string, a witness.Answer, provided []string, finishReaso
 }
 
 // Check runs every CheckTurn guardrail plus the checks that need an eval case.
-func Check(c Case, a witness.Answer, finishReason string) []CheckResult {
+// The Kreyòl rules apply only to cases in Kreyòl.
+func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Rule) []CheckResult {
 	results := CheckTurn(c.Question, a, c.SourceIDs, finishReason)
 	add := func(name string, pass bool, detail string) {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
@@ -62,6 +64,16 @@ func Check(c Case, a witness.Answer, finishReason string) []CheckResult {
 
 	pass, detail := checkLanguage(c.Lang, a.Spoken)
 	add("language", pass, detail)
+
+	if c.Lang == "ht" && len(rules) > 0 {
+		var found []string
+		for _, r := range rules {
+			if containsPhrase(a.Spoken, r.Avoid) {
+				found = append(found, r.Avoid)
+			}
+		}
+		add("kreyol_rules", len(found) == 0, strings.Join(found, ", "))
+	}
 
 	for _, s := range c.Expect.MustInclude {
 		add("includes:"+s, containsPhrase(a.Spoken, s), "")
