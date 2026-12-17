@@ -13,4 +13,12 @@
 {"kreyol": "renye", "french": "régner", "english": "reign", "type": "term"}
 {"kreyol": "depòte", "french": "déporter", "english": "deport", "type": "term"}
 {"kreyol": "fransè", "french": "français", "english": "French", "type": "term"}
-{"kreyol": "Repiblik Fransè a", "french": "République française", "english": "French Republic", "type": "term"}
+{"kreyol": "Lafrans", "french": "France", "english": "France", "type": "place"}
+{"avoid": "Repiblik Fransè", "prefer": ["Lafrans", "fransè yo"], "note": "Word-for-word from République française; in Kreyòl, Lafrans (the country) or fransè yo (the people)."}
+{"avoid": "li te vin konnen l", "prefer": ["yo te vin konnen l"], "note": "Others named him; he is not the subject."}
+{"avoid": "lage esklavaj", "prefer": ["li te vin lib"], "note": "'was freed' — he left slavery; slavery was not released."}
+{"avoid": "nan Fransè", "prefer": ["an Frans"], "note": "Fransè is the people/language; the country is Frans/Lafrans."}
+{"avoid": "nan avril", "prefer": ["an avril"], "note": "Month + year takes an."}
+{"avoid": "ensijan", "prefer": ["rebèl"], "note": "rebèl is the common Kreyòl word."}
+{"avoid": "ensije", "prefer": ["rebèl"], "note": "Same as ensijan."}
+{"avoid": "figi ki pi fò", "prefer": ["figi ki pi enpòtan"], "note": "fò means strong, not important."}
