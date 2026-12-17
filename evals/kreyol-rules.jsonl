@@ -6,3 +6,5 @@
 {"avoid": "nèt nan esklavaj", "prefer": ["fèt esklav"], "note": "garbled 'born a slave'"}
 {"avoid": "li te vin konnen kòm", "prefer": ["yo te vin konnen l sou non"], "note": "'konnen' here means 'he knew', not 'was known as'"}
 {"avoid": "gouvènen", "prefer": ["gouvène", "gouvènè"], "note": "not a Kreyòl word; 'gouvène' is the verb, 'gouvènè' is governor"}
+{"avoid": "li te arete", "prefer": ["yo te arete l", "yo te rive arete l"], "note": "Kreyòl has no passive; the subject is the people who arrested him."}
+{"avoid": "te abolisyon", "prefer": ["te aboli"], "note": "abolisyon is a noun; after te use the verb aboli."}
