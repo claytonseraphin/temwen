@@ -24,6 +24,7 @@ Current phase: **Phase 1 — Witnesses 1 and 2, text only.** Voice, retrieval (P
 go test ./...                                  # all tests
 go test ./internal/evals/ -run TestCheck -v    # one package / one test (use -count=1 to bypass cache)
 go run ./cmd/temwen-eval                       # run the eval cases (from the repo root)
+go run ./cmd/temwen-eval -model claude-haiku-think   # run with another registry model instead of default_model
 go run ./cmd/temwen-eval -print-prompt         # show exactly what the model receives as its system prompt (no API key, no model call)
 gofmt -w .                                     # format
 ```
@@ -79,9 +80,10 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 - `openai-compatible` (mlx_lm.server, Ollama, LM Studio): requires `url`. `model` may be empty — then it is omitted and the server uses its loaded model.
 - `anthropic`: requires `model` and `api_key_env` (the **name** of the env var); `url` defaults to the Messages API. The key is read in `NewAnthropicClient`, not at load time. System messages go in the top-level `system` field; only `text` content blocks are read; `end_turn`/`stop_sequence` → `stop`, `max_tokens` → `length`.
 - `extra` is merged into the request body as-is for model-specific options.
-- **Thinking must be off for witness turns**, or it consumes `max_tokens` and returns no answer:
+- **Thinking stays disabled for witness turns by default**: it counts toward `max_tokens` and can leave no room for the answer:
   - Qwen: `extra: {chat_template_kwargs: {enable_thinking: false}}`
   - Haiku 5.5: `extra: {thinking: {type: disabled}}`, and **no `temperature`** (rejected for this model).
+- `claude-haiku-think` (adaptive thinking) is an experiment for person questions, not the default; see its runs in `evals/runs/`. Haiku 5.5 rejects `budget_tokens`: use `extra: {thinking: {type: adaptive}, output_config: {effort: low}}`.
 - Haiku 5.5 is the main development model. Qwen 9B stays in the evals as a future fine-tuning target; its Kreyòl and speed limits are model limits.
 
 ---

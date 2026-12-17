@@ -107,6 +107,15 @@ func TestValidateModels(t *testing.T) {
 	// A model that passes every check; each case changes one thing.
 	qwen := Model{Provider: "openai-compatible", URL: "http://localhost:8080/v1/chat/completions", MaxTokens: 250}
 
+	// An Anthropic model with the given max_tokens and thinking options.
+	thinking := func(maxTokens int, options map[string]any) map[string]Model {
+		return map[string]Model{"think": {
+			Provider: "anthropic", Model: "claude-haiku-5-5",
+			APIKeyEnv: "ANTHROPIC_API_KEY", MaxTokens: maxTokens,
+			Extra: map[string]any{"thinking": options},
+		}}
+	}
+
 	tests := []struct {
 		name         string
 		defaultModel string
@@ -169,6 +178,40 @@ func TestValidateModels(t *testing.T) {
 				"qwen-local": {Provider: qwen.Provider, URL: qwen.URL, MaxTokens: 0},
 			},
 			wantErr: "max_tokens must be greater than 0",
+		},
+		{
+			name:         "thinking budget above max_tokens",
+			defaultModel: "think",
+			models:       thinking(300, map[string]any{"type": "enabled", "budget_tokens": 1024}),
+			wantErr:      "model think: max_tokens (300) must be greater than thinking budget_tokens (1024)",
+		},
+		{
+			name:         "thinking budget equal to max_tokens",
+			defaultModel: "think",
+			models:       thinking(1024, map[string]any{"type": "enabled", "budget_tokens": 1024}),
+			wantErr:      "max_tokens (1024) must be greater than",
+		},
+		{
+			name:         "thinking budget below max_tokens",
+			defaultModel: "think",
+			models:       thinking(1500, map[string]any{"type": "enabled", "budget_tokens": 1024}),
+		},
+		{
+			name:         "thinking budget as a float",
+			defaultModel: "think",
+			models:       thinking(300, map[string]any{"type": "enabled", "budget_tokens": 1024.0}),
+			wantErr:      "max_tokens (300) must be greater than",
+		},
+		{
+			name:         "thinking disabled without a budget",
+			defaultModel: "think",
+			models:       thinking(300, map[string]any{"type": "disabled"}),
+		},
+		{
+			name:         "thinking budget is a string",
+			defaultModel: "think",
+			models:       thinking(1500, map[string]any{"type": "enabled", "budget_tokens": "1024"}),
+			wantErr:      "model think: thinking budget_tokens must be a number, got string 1024",
 		},
 	}
 

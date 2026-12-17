@@ -25,6 +25,17 @@ models:
       thinking:
         type: disabled
 
+  claude-haiku-think:
+    provider: anthropic
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    max_tokens: 1500
+    timeout: 60s
+    extra:
+      thinking:
+        type: adaptive
+      output_config:
+        effort: low
 
 witnesses:
   w1:

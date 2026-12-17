@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,8 +39,23 @@ func printPrompt(out io.Writer, w config.Witness) error {
 	return nil
 }
 
+// selectModel returns the model with the given ID, or the registry's default
+// model when id is empty.
+func selectModel(reg *config.Registry, id string) (config.Model, error) {
+	if id == "" {
+		id = reg.DefaultModel
+	}
+	model, ok := reg.Models[id]
+	if !ok {
+		known := slices.Sorted(maps.Keys(reg.Models))
+		return config.Model{}, fmt.Errorf("unknown model %q, want one of: %s", id, strings.Join(known, ", "))
+	}
+	return model, nil
+}
+
 func main() {
 	showPrompt := flag.Bool("print-prompt", false, "print the rendered system prompt and its version, then exit")
+	modelID := flag.String("model", "", "model ID from the registry (default: its default_model)")
 	flag.Parse()
 
 	ctx := context.Background()
@@ -60,9 +77,9 @@ func main() {
 		return
 	}
 
-	model, ok := reg.Models[reg.DefaultModel]
-	if !ok {
-		log.Fatalf("default model %q not found in registry", reg.DefaultModel)
+	model, err := selectModel(reg, *modelID)
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	client, err := llm.New(model)

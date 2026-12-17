@@ -116,6 +116,34 @@ var knownProviders = map[string]bool{
 	"anthropic":         true,
 }
 
+// validateThinkingBudget checks extra.thinking.budget_tokens, if it is set.
+// Thinking counts toward max_tokens, so the budget must leave room to answer.
+func validateThinkingBudget(id string, m Model) error {
+	thinking, ok := m.Extra["thinking"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	value, ok := thinking["budget_tokens"]
+	if !ok {
+		return nil
+	}
+
+	var budget float64
+	switch n := value.(type) {
+	case int:
+		budget = float64(n)
+	case float64:
+		budget = n
+	default:
+		return fmt.Errorf("model %s: thinking budget_tokens must be a number, got %T %v", id, value, value)
+	}
+
+	if float64(m.MaxTokens) <= budget {
+		return fmt.Errorf("model %s: max_tokens (%d) must be greater than thinking budget_tokens (%v)", id, m.MaxTokens, value)
+	}
+	return nil
+}
+
 func (reg *Registry) validateModels() error {
 	if _, ok := reg.Models[reg.DefaultModel]; !ok {
 		return fmt.Errorf("default_model %q is not a defined model", reg.DefaultModel)
@@ -138,6 +166,10 @@ func (reg *Registry) validateModels() error {
 
 			if m.APIKeyEnv == "" {
 				return fmt.Errorf("model %s: api_key_env is required for provider %q", id, m.Provider)
+			}
+
+			if err := validateThinkingBudget(id, m); err != nil {
+				return err
 			}
 		}
 

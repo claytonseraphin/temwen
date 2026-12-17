@@ -12,67 +12,94 @@ import (
 )
 
 func TestAnthropicClientChat(t *testing.T) {
-	var got map[string]any
-	var gotKey, gotVersion string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotKey = r.Header.Get("x-api-key")
-		gotVersion = r.Header.Get("anthropic-version")
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-			t.Errorf("server could not decode request: %v", err)
-		}
-		w.Write([]byte(`{
-			"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "Bonjou!"}],
+	tests := []struct {
+		name    string
+		content string // the content blocks of the fake response
+		want    string
+	}{
+		{
+			name:    "empty thinking block",
+			content: `[{"type": "thinking", "thinking": ""}, {"type": "text", "text": "Bonjou!"}]`,
+			want:    "Bonjou!",
+		},
+		{
+			name:    "thinking text never leaks",
+			content: `[{"type":"thinking","thinking":"planning..."},{"type":"text","text":"final answer"}]`,
+			want:    "final answer",
+		},
+		{
+			name:    "redacted thinking never leaks",
+			content: `[{"type":"redacted_thinking","data":"c2VjcmV0"},{"type":"text","text":"final answer"}]`,
+			want:    "final answer",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got map[string]any
+			var gotKey, gotVersion string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotKey = r.Header.Get("x-api-key")
+				gotVersion = r.Header.Get("anthropic-version")
+				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+					t.Errorf("server could not decode request: %v", err)
+				}
+				w.Write([]byte(`{
+			"content": ` + tt.content + `,
 			"stop_reason": "end_turn",
 			"usage": {"input_tokens": 12, "output_tokens": 3}
 		}`))
-	}))
-	defer server.Close()
+			}))
+			defer server.Close()
 
-	t.Setenv("TEST_ANTHROPIC_KEY", "sk-test")
-	client, err := NewAnthropicClient(config.Model{
-		ID: "claude-haiku", URL: server.URL, Model: "claude-haiku-5-5",
-		APIKeyEnv: "TEST_ANTHROPIC_KEY", MaxTokens: 50,
-		Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}},
-	})
-	if err != nil {
-		t.Fatalf("NewAnthropicClient: %v", err)
-	}
+			t.Setenv("TEST_ANTHROPIC_KEY", "sk-test")
+			client, err := NewAnthropicClient(config.Model{
+				ID: "claude-haiku", URL: server.URL, Model: "claude-haiku-5-5",
+				APIKeyEnv: "TEST_ANTHROPIC_KEY", MaxTokens: 50,
+				Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}},
+			})
+			if err != nil {
+				t.Fatalf("NewAnthropicClient: %v", err)
+			}
 
-	reply, err := client.Chat(context.Background(), []Message{
-		{Role: "system", Content: "test system prompt"},
-		{Role: "user", Content: "Hello"},
-	})
-	if err != nil {
-		t.Fatalf("Chat returned an error: %v", err)
-	}
+			reply, err := client.Chat(context.Background(), []Message{
+				{Role: "system", Content: "test system prompt"},
+				{Role: "user", Content: "Hello"},
+			})
+			if err != nil {
+				t.Fatalf("Chat returned an error: %v", err)
+			}
 
-	// The reply: text block found after a thinking block, stop reason mapped.
-	if reply.Content != "Bonjou!" {
-		t.Errorf("Content = %q, want %q", reply.Content, "Bonjou!")
-	}
-	if reply.FinishReason != "stop" {
-		t.Errorf("FinishReason = %q, want stop (end_turn should map to stop)", reply.FinishReason)
-	}
-	if reply.InputTokens != 12 || reply.OutputTokens != 3 {
-		t.Errorf("tokens = %d in / %d out, want 12 / 3", reply.InputTokens, reply.OutputTokens)
-	}
+			// The reply: only the text blocks, stop reason mapped.
+			if reply.Content != tt.want {
+				t.Errorf("Content = %q, want %q", reply.Content, tt.want)
+			}
+			if reply.FinishReason != "stop" {
+				t.Errorf("FinishReason = %q, want stop (end_turn should map to stop)", reply.FinishReason)
+			}
+			if reply.InputTokens != 12 || reply.OutputTokens != 3 {
+				t.Errorf("tokens = %d in / %d out, want 12 / 3", reply.InputTokens, reply.OutputTokens)
+			}
 
-	// The request: headers, top-level system, no system role in messages, extra merged.
-	if gotKey != "sk-test" || gotVersion == "" {
-		t.Errorf("headers: x-api-key=%q anthropic-version=%q", gotKey, gotVersion)
-	}
-	if got["system"] != "test system prompt" {
-		t.Errorf("system = %v, want the system prompt at the top level", got["system"])
-	}
-	sent, _ := got["messages"].([]any)
-	if len(sent) != 1 {
-		t.Fatalf("sent %d messages, want 1 (the system message must not be in messages)", len(sent))
-	}
-	if first, _ := sent[0].(map[string]any); first["role"] != "user" {
-		t.Errorf("first message role = %v, want user", first["role"])
-	}
-	if _, ok := got["thinking"]; !ok {
-		t.Error("thinking from Extra was not sent")
+			// The request: headers, top-level system, no system role in messages, extra merged.
+			if gotKey != "sk-test" || gotVersion == "" {
+				t.Errorf("headers: x-api-key=%q anthropic-version=%q", gotKey, gotVersion)
+			}
+			if got["system"] != "test system prompt" {
+				t.Errorf("system = %v, want the system prompt at the top level", got["system"])
+			}
+			sent, _ := got["messages"].([]any)
+			if len(sent) != 1 {
+				t.Fatalf("sent %d messages, want 1 (the system message must not be in messages)", len(sent))
+			}
+			if first, _ := sent[0].(map[string]any); first["role"] != "user" {
+				t.Errorf("first message role = %v, want user", first["role"])
+			}
+			if _, ok := got["thinking"]; !ok {
+				t.Error("thinking from Extra was not sent")
+			}
+
+		})
 	}
 }
 

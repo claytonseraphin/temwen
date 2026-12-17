@@ -31,3 +31,39 @@ func TestPrintPrompt(t *testing.T) {
 		})
 	}
 }
+
+func TestSelectModel(t *testing.T) {
+	reg := &config.Registry{
+		DefaultModel: "a",
+		Models:       map[string]config.Model{"b": {ID: "b"}, "a": {ID: "a"}},
+	}
+
+	tests := []struct {
+		name    string
+		id      string
+		want    string
+		wantErr string
+	}{
+		{"no flag uses the default", "", "a", ""},
+		{"flag overrides the default", "b", "b", ""},
+		{"unknown model", "c", "", `unknown model "c", want one of: a, b`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := selectModel(reg, tt.id)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("expected an error containing %q, got %v", tt.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("selectModel returned an error: %v", err)
+			}
+			if got.ID != tt.want {
+				t.Errorf("model = %q, want %q", got.ID, tt.want)
+			}
+		})
+	}
+}
