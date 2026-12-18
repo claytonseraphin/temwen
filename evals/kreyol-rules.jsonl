@@ -1,28 +1,29 @@
 {"avoid": "sou Plèn Dinò", "prefer": ["nan Plèn Dinò"], "note": "Plèn Dinò is a region: 'nan Plèn Dinò'. Streets/roads take 'sou' (sou Dèlma)."}
 {"avoid": "dokiman mwen genyen pa", "prefer": ["dokiman mwen genyen yo pa", "dokiman mwen yo pa"], "note": "plural needs 'yo' before the verb"}
-{"avoid": "pa kouvèti", "prefer": ["pa kouvri"], "note": "'kouvri' is the verb (to cover); 'kouvèti' is a noun"}
+{"avoid": "pa kouvèti", "prefer": ["pa kouvri"], "auto_fix": true, "note": "'kouvri' is the verb (to cover); 'kouvèti' is a noun"}
 {"avoid": "naskans nan esklavaj", "prefer": ["te fèt", "te pran nesans li"], "note": "literal translation of 'born into slavery'"}
 {"avoid": "nòt esklav", "prefer": ["fèt esklav"], "note": "garbled 'born a slave'"}
 {"avoid": "nèt nan esklavaj", "prefer": ["fèt esklav"], "note": "garbled 'born a slave'"}
 {"avoid": "li te vin konnen kòm", "prefer": ["yo te vin konnen l sou non"], "note": "'konnen' here means 'he knew', not 'was known as'"}
 {"avoid": "gouvènen", "prefer": ["gouvène", "gouvènè"], "note": "not a Kreyòl word; 'gouvène' is the verb, 'gouvènè' is governor"}
-{"avoid": "li te arete", "prefer": ["yo te arete l", "yo te rive arete l"], "note": "Kreyòl has no passive; the subject is the people who arrested him."}
+{"avoid": "li te arete", "prefer": ["yo te arete l", "yo te rive arete l"], "auto_fix": true, "note": "Kreyòl has no passive; the subject is the people who arrested him."}
 {"avoid": "te abolisyon", "prefer": ["te aboli"], "note": "abolisyon is a noun; after te use the verb aboli."}
-{"avoid": "abolisyone", "prefer": ["aboli"], "note": "Not a word; the verb is aboli."}
-{"avoid": "pwomilge", "prefer": ["pibliye"], "note": "Too formal for spoken Kreyòl."}
-{"avoid": "li te vin konnen l", "prefer": ["yo te vin konnen l"], "note": "Others named him; he is not the subject."}
+{"avoid": "abolisyone", "prefer": ["aboli"], "auto_fix": true, "note": "Not a word; the verb is aboli."}
+{"avoid": "pwomilge", "prefer": ["pibliye"], "auto_fix": true, "note": "Too formal for spoken Kreyòl."}
+{"avoid": "li te vin konnen l", "prefer": ["yo te vin konnen l"], "auto_fix": true, "note": "Others named him; he is not the subject."}
 {"avoid": "lage esklavaj", "prefer": ["li te vin lib"], "note": "'was freed' — he left slavery; slavery was not released."}
-{"avoid": "nan Fransè", "prefer": ["an Frans"], "note": "Fransè is the people/language; the country is Frans/Lafrans."}
-{"avoid": "nan avril", "prefer": ["an avril"], "note": "Month + year takes an."}
-{"avoid": "ensijan", "prefer": ["rebèl"], "note": "rebèl is the common Kreyòl word."}
+{"avoid": "nan Fransè", "prefer": ["an Frans"], "auto_fix": true, "note": "Fransè is the people/language; the country is Frans/Lafrans."}
+{"avoid": "nan avril", "prefer": ["an avril"], "auto_fix": true, "note": "Month + year takes an."}
+{"avoid": "ensijan", "prefer": ["rebèl"], "auto_fix": true,"note": "rebèl is the common Kreyòl word."}
 {"avoid": "ensije", "prefer": ["rebèl"], "note": "Same as ensijan."}
-{"avoid": "figi ki pi fò", "prefer": ["figi ki pi enpòtan"], "note": "fò means strong, not important."}
-{"avoid": "Angle", "prefer": ["Anglè"], "note": "Spelling."}
+{"avoid": "figi ki pi fò", "prefer": ["figi ki pi enpòtan"], "auto_fix": true, "note": "fò means strong, not important."}
+{"avoid": "Angle", "prefer": ["Anglè"], "auto_fix": true,"note": "Spelling."}
 {"avoid": "Repiblik Fransè", "prefer": ["Lafrans", "fransè yo"], "note": "Word-for-word from République française; in Kreyòl, Lafrans (the country) or fransè yo (the people)."}
-{"avoid": "Bréda", "prefer": ["Breda"], "note": "Spelling. Creole grammar does not have acute accent"}
-{"avoid": "rèyen", "prefer": ["renye"], "note": "not a standard word in Haitian Creole"}
+{"avoid": "Bréda", "prefer": ["Breda"], "auto_fix": true, "note": "Spelling. Creole grammar does not have acute accent"}
+{"avoid": "rèyen", "prefer": ["renye"], "auto_fix": true,"note": "not a standard word in Haitian Creole"}
 {"avoid": "nan 1801", "prefer": ["an 1801"], "note": "Year alone takes an."}
 {"avoid": "antreprann vanjans", "prefer": ["pran vanjans"], "note": "literal translation of 'undertook vengeance'"}
 {"avoid": "Konstitisyon 1801 la", "prefer": ["Konstitisyon 1801 an"], "note": "Year alone takes an."}
 {"avoid": "li te depòte", "prefer": ["yo te depòte l"], "note": "Kreyòl has no passive; the subject is the people who deported him."}
 {"avoid": "epi li te pran vanjans pou ras li a.", "prefer": ["epi li te pran vanjans pou ras li."], "note": "Kreyòl does not use the definite article 'a' in this context."}
+{"avoid": "franse", "prefer": ["fransè"], "auto_fix": true, "note": "Spelling."}
