@@ -19,4 +19,8 @@
 {"avoid": "figi ki pi fò", "prefer": ["figi ki pi enpòtan"], "note": "fò means strong, not important."}
 {"avoid": "Angle", "prefer": ["Anglè"], "note": "Spelling."}
 {"avoid": "Repiblik Fransè", "prefer": ["Lafrans", "fransè yo"], "note": "Word-for-word from République française; in Kreyòl, Lafrans (the country) or fransè yo (the people)."}
-{"avoid": "Bréda", "prefer": ["Breda"], "note": "Spelling."}
+{"avoid": "Bréda", "prefer": ["Breda"], "note": "Spelling. Creole grammar does not have acute accent"}
+{"avoid": "rèyen", "prefer": ["renye"], "note": "not a standard word in Haitian Creole"}
+{"avoid": "nan 1801", "prefer": ["an 1801"], "note": "Year alone takes an."}
+{"avoid": "antreprann vanjans", "prefer": ["pran vanjans"], "note": "literal translation of 'undertook vengeance'"}
+{"avoid": "Konstitisyon 1801 la", "prefer": ["Konstitisyon 1801 an"], "note": "Year alone takes an."}
