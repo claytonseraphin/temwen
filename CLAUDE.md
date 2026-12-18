@@ -69,7 +69,7 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 **Per case:** `userMessage(case, sources)` builds the user message: `LANGUAGE: <case lang>` + sources (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason, reg.Rules)` → report.
 
 **Checks are two layers:**
-- `CheckTurn(question, answer, providedSourceIDs, finishReason)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent; numbers repeated from the question are allowed), `spoken_length` (≤ 90 words), `no_markdown`.
+- `CheckTurn(question, answer, providedSourceIDs, finishReason, maxWords)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent; numbers repeated from the question are allowed), `spoken_length` (≤ `maxWords`, 0 = default 90; `Check` passes the case's `max_words`), `no_markdown`.
 - `Check(case, answer, finishReason, rules)` = `CheckTurn` + `kreyol_rules` (`ht` cases only: no `avoid` phrase in the spoken text), `language` (marker-word count vs. the case's `lang`; ties and answers under 5 words pass), `includes:*`, `excludes:*` (whole words or phrases, case-insensitive), `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
 - Base checks on what was **provided** (ground truth), never only on what the model **cited** (a claim).
 
@@ -92,7 +92,7 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 
 All data files are **JSONL: one complete JSON object per line**, no trailing commas, no multi-line records. Loaders skip blank lines, report errors as `<path> line <n>: …`, require key fields and reject duplicate IDs.
 
-- `evals/cases.jsonl` — the test: `case_id`, `witness`, `lang` (`ht`, `fr` or `en`), `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`}.
+- `evals/cases.jsonl` — the test: `case_id`, `witness`, `lang` (`ht`, `fr` or `en`), `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`, `max_words` (optional, overrides the 90-word `spoken_length` limit; must not be negative)}.
 - `evals/reviews.jsonl` — what happened: `case_id`, `reviewed_at`, `model`, `prompt_version`, `model_answer`, `corrected_answer`, `issues` (tags), `notes`. Append-only.
 - `evals/kreyol-rules.jsonl` — `avoid` (a specific phrase), `prefer` (list), `note`. Rules are narrow phrases, never grammar generalizations ("sou Dèlma" is correct Kreyòl).
 - `data/glossary.jsonl` — `kreyol`, `french`, `english` (optional), `type` (person/place/term), `aliases`.
