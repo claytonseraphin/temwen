@@ -24,3 +24,4 @@
 {"avoid": "nan 1801", "prefer": ["an 1801"], "note": "Year alone takes an."}
 {"avoid": "antreprann vanjans", "prefer": ["pran vanjans"], "note": "literal translation of 'undertook vengeance'"}
 {"avoid": "Konstitisyon 1801 la", "prefer": ["Konstitisyon 1801 an"], "note": "Year alone takes an."}
+{"avoid": "li te depòte", "prefer": ["yo te depòte l"], "note": "Kreyòl has no passive; the subject is the people who deported him."}
