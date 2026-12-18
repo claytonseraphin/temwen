@@ -25,3 +25,4 @@
 {"avoid": "antreprann vanjans", "prefer": ["pran vanjans"], "note": "literal translation of 'undertook vengeance'"}
 {"avoid": "Konstitisyon 1801 la", "prefer": ["Konstitisyon 1801 an"], "note": "Year alone takes an."}
 {"avoid": "li te depòte", "prefer": ["yo te depòte l"], "note": "Kreyòl has no passive; the subject is the people who deported him."}
+{"avoid": "epi li te pran vanjans pou ras li a.", "prefer": ["epi li te pran vanjans pou ras li."], "note": "Kreyòl does not use the definite article 'a' in this context."}

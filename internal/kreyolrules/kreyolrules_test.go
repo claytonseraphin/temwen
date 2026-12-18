@@ -45,6 +45,7 @@ func TestLoadErrors(t *testing.T) {
 	}{
 		{"invalid JSON", valid + `{"avoid": "a",`, "line 2"},
 		{"prefer is a string", valid + `{"avoid": "a", "prefer": "b"}`, "line 2: json: cannot unmarshal string"},
+		{"unknown field", valid + `{"avoid": "a", "prefer": ["b"], "notes": "c"}`, `line 2: json: unknown field "notes"`},
 		{"missing avoid", valid + `{"prefer": ["b"]}`, "line 2: avoid and prefer are required"},
 		{"missing prefer", valid + `{"avoid": "a"}`, "line 2: avoid and prefer are required"},
 		{"empty prefer list", valid + `{"avoid": "a", "prefer": []}`, "line 2: avoid and prefer are required"},

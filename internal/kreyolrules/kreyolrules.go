@@ -5,10 +5,11 @@ package kreyolrules
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
 // Rule says which phrase to avoid and what to write instead, best choice first.
@@ -45,7 +46,7 @@ func Load(path string) ([]Rule, error) {
 		}
 
 		var r Rule
-		if err := json.Unmarshal(line, &r); err != nil {
+		if err := jsonl.Decode(line, &r); err != nil {
 			return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
 		}
 

@@ -3,10 +3,11 @@ package glossary
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
 type Entry struct {
@@ -46,7 +47,7 @@ func Load(path string) ([]Entry, error) {
 
 		var e Entry
 
-		if err := json.Unmarshal(line, &e); err != nil {
+		if err := jsonl.Decode(line, &e); err != nil {
 			return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
 		}
 

@@ -3,9 +3,10 @@ package evals
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
+
+	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
 type Case struct {
@@ -57,7 +58,7 @@ func LoadCases(path string) ([]Case, error) {
 		}
 
 		var c Case
-		if err := json.Unmarshal(line, &c); err != nil {
+		if err := jsonl.Decode(line, &c); err != nil {
 			return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
 		}
 

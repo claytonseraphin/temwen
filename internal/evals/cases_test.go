@@ -89,6 +89,16 @@ func TestLoadCasesErrors(t *testing.T) {
 			wantErr: "line 2: max_words must be positive, got -5",
 		},
 		{
+			name:    "max_words outside expect",
+			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "lang": "ht", "question": "Q2", "max_words": 110}` + "\n",
+			wantErr: `line 2: json: unknown field "max_words"`,
+		},
+		{
+			name:    "unknown field inside expect",
+			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "lang": "ht", "question": "Q2", "expect": {"must_includes": ["1794"]}}` + "\n",
+			wantErr: `line 2: json: unknown field "must_includes"`,
+		},
+		{
 			name:    "missing lang",
 			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "question": "Q2"}` + "\n",
 			wantErr: `line 2: unknown lang ""`,
