@@ -20,7 +20,7 @@ func writeRules(t *testing.T, content string) string {
 func TestLoad(t *testing.T) {
 	path := writeRules(t, `{"avoid": "nòt esklav", "prefer": ["fèt esklav"], "note": "garbled"}
 
-{"avoid": "gouvènen", "prefer": ["gouvène", "gouvènè"]}
+{"avoid": "gouvènen", "prefer": ["gouvène", "gouvènè"], "auto_fix": true}
 `)
 	got, err := Load(path)
 	if err != nil {
@@ -28,7 +28,7 @@ func TestLoad(t *testing.T) {
 	}
 	want := []Rule{
 		{Avoid: "nòt esklav", Prefer: []string{"fèt esklav"}, Note: "garbled"},
-		{Avoid: "gouvènen", Prefer: []string{"gouvène", "gouvènè"}},
+		{Avoid: "gouvènen", Prefer: []string{"gouvène", "gouvènè"}, AutoFix: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, want %+v", got, want)

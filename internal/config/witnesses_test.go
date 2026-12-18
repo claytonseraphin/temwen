@@ -74,29 +74,54 @@ witnesses:
 }
 
 func TestValidate(t *testing.T) {
+	lines := HandoffLines{HT: "ht line", FR: "fr line", EN: "en line"}
+
 	tests := []struct {
 		name      string
 		witnesses map[string]Witness
-		wantErr   bool
+		wantErr   string
 	}{
 		{"valid handoff", map[string]Witness{
-			"w1": {HandoffTo: []string{"w2"}},
-			"w2": {HandoffTo: []string{"w1"}},
-		}, false},
+			"w1": {HandoffTo: []string{"w2"}, HandoffEra: "1804-1915", HandoffLines: lines},
+			"w2": {HandoffTo: []string{"w1"}, HandoffEra: "-1804", HandoffLines: lines},
+		}, ""},
+		{"no handoff, no lines", map[string]Witness{
+			"w1": {},
+		}, ""},
 		{"unknown target", map[string]Witness{
-			"w1": {HandoffTo: []string{"w2"}},
-		}, true},
+			"w1": {HandoffTo: []string{"w2"}, HandoffEra: "1804-1915", HandoffLines: lines},
+		}, `handoff_to "w2" is not a known witness`},
 		{"hands off to itself", map[string]Witness{
-			"w1": {HandoffTo: []string{"w1"}},
-		}, true},
+			"w1": {HandoffTo: []string{"w1"}, HandoffEra: "1804-1915", HandoffLines: lines},
+		}, "cannot hand off to itself"},
+		{"handoff without era", map[string]Witness{
+			"w1": {HandoffTo: []string{"w2"}, HandoffLines: lines},
+			"w2": {},
+		}, "witness w1: handoff_era is required"},
+		{"handoff missing a language", map[string]Witness{
+			"w1": {HandoffTo: []string{"w2"}, HandoffEra: "1804-1915", HandoffLines: HandoffLines{HT: "ht", EN: "en"}},
+			"w2": {},
+		}, "witness w1: handoff_lines.fr is required"},
+		{"lines without handoff_to", map[string]Witness{
+			"w1": {HandoffLines: HandoffLines{HT: "ht"}},
+		}, "witness w1: handoff_era and handoff_lines need a handoff_to target"},
+		{"era without handoff_to", map[string]Witness{
+			"w1": {HandoffEra: "1804-1915"},
+		}, "witness w1: handoff_era and handoff_lines need a handoff_to target"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			reg := Registry{Witnesses: tt.witnesses}
 			err := reg.validate()
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("validate() error = %v, wantErr %v", err, tt.wantErr)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("validate() returned an error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("expected an error containing %q, got %v", tt.wantErr, err)
 			}
 		})
 	}
@@ -231,6 +256,28 @@ func TestValidateModels(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("expected an error containing %q, got %q", tt.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestHandoffLinesFor(t *testing.T) {
+	h := HandoffLines{HT: "ht line", FR: "fr line"}
+	tests := []struct {
+		lang   string
+		want   string
+		wantOK bool
+	}{
+		{"ht", "ht line", true},
+		{"fr", "fr line", true},
+		{"en", "", false}, // empty line
+		{"es", "", false}, // unknown language
+	}
+	for _, tt := range tests {
+		t.Run(tt.lang, func(t *testing.T) {
+			got, ok := h.For(tt.lang)
+			if got != tt.want || ok != tt.wantOK {
+				t.Errorf("For(%q) = %q, %v, want %q, %v", tt.lang, got, ok, tt.want, tt.wantOK)
 			}
 		})
 	}

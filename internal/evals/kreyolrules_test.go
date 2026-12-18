@@ -59,3 +59,27 @@ func TestCheckKreyolRules(t *testing.T) {
 		})
 	}
 }
+
+// TestAutoFixAgreesWithCheck keeps the two matchers in step: the auto-fix must
+// change a text exactly when the kreyol_rules check finds the phrase in it.
+func TestAutoFixAgreesWithCheck(t *testing.T) {
+	rule := kreyolrules.Rule{Avoid: "te abolisyon", Prefer: []string{"te aboli"}, AutoFix: true}
+	texts := []string{
+		"yo te abolisyon esklavaj",
+		"Te abolisyon an",
+		"TE ABOLISYON",
+		"yo te abolisyone esklavaj",
+		"yo te abolisyonè",
+		"ête abolisyon",
+		"(te abolisyon)",
+		"te abolisyon1",
+		"",
+	}
+	for _, text := range texts {
+		found := containsPhrase(text, rule.Avoid)
+		_, applied := kreyolrules.ApplyAutoFix(text, []kreyolrules.Rule{rule})
+		if found != (len(applied) > 0) {
+			t.Errorf("%q: check found=%v, auto-fix applied=%v", text, found, applied)
+		}
+	}
+}

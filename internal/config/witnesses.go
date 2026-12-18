@@ -53,15 +53,47 @@ type Era struct {
 }
 
 type Witness struct {
-	ID            string   `yaml:"-"`
-	Name          string   `yaml:"name"`
-	Era           Era      `yaml:"era"`
-	Prompt        string   `yaml:"prompt"`
-	SourceShelf   string   `yaml:"source_shelf"`
-	HandoffTo     []string `yaml:"handoff_to"`
-	Voice         string   `yaml:"voice"`
-	PromptText    string   `yaml:"-"`
-	PromptVersion string   `yaml:"-"`
+	ID          string   `yaml:"-"`
+	Name        string   `yaml:"name"`
+	Era         Era      `yaml:"era"`
+	Prompt      string   `yaml:"prompt"`
+	SourceShelf string   `yaml:"source_shelf"`
+	HandoffTo   []string `yaml:"handoff_to"`
+	// HandoffEra is written after "HANDOFF:" when this witness hands off,
+	// e.g. "1804-1915".
+	HandoffEra    string       `yaml:"handoff_era"`
+	HandoffLines  HandoffLines `yaml:"handoff_lines"`
+	Voice         string       `yaml:"voice"`
+	PromptText    string       `yaml:"-"`
+	PromptVersion string       `yaml:"-"`
+}
+
+// HandoffLines is what a witness says when it hands off, one line per
+// language. A struct rather than a map, so an unknown language key is a
+// registry error.
+type HandoffLines struct {
+	HT string `yaml:"ht"`
+	FR string `yaml:"fr"`
+	EN string `yaml:"en"`
+}
+
+// For returns the handoff line for lang (ht, fr or en). ok is false for an
+// unknown language or an empty line.
+func (h HandoffLines) For(lang string) (line string, ok bool) {
+	switch lang {
+	case "ht":
+		line = h.HT
+	case "fr":
+		line = h.FR
+	case "en":
+		line = h.EN
+	}
+	return line, line != ""
+}
+
+// isZero reports whether no handoff line is set.
+func (h HandoffLines) isZero() bool {
+	return h == HandoffLines{}
 }
 
 type Model struct {
@@ -104,6 +136,23 @@ func (reg *Registry) validate() error {
 			}
 			if _, ok := reg.Witnesses[target]; !ok {
 				return fmt.Errorf("witness %s: handoff_to %q is not a known witness", id, target)
+			}
+		}
+
+		// A witness that hands off needs the words to do it, in every
+		// language; one that cannot hand off must not carry unused lines.
+		if len(w.HandoffTo) == 0 {
+			if w.HandoffEra != "" || !w.HandoffLines.isZero() {
+				return fmt.Errorf("witness %s: handoff_era and handoff_lines need a handoff_to target", id)
+			}
+			continue
+		}
+		if w.HandoffEra == "" {
+			return fmt.Errorf("witness %s: handoff_era is required with handoff_to", id)
+		}
+		for _, lang := range []string{"ht", "fr", "en"} {
+			if _, ok := w.HandoffLines.For(lang); !ok {
+				return fmt.Errorf("witness %s: handoff_lines.%s is required with handoff_to", id, lang)
 			}
 		}
 	}

@@ -109,7 +109,19 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			GitDirty:      b.dirty,
 		}
 
-		reply, err := b.client.Chat(ctx, messages)
+		// A question about a later era is handed off without asking the model.
+		routed := witness.RouteByYear(c.Question, b.witness)
+		record.Routed = routed
+
+		var reply llm.Reply
+		if routed {
+			reply, err = routedReply(b.witness, c.Lang)
+			if err != nil {
+				return fmt.Errorf("case %s: %w", c.CaseID, err)
+			}
+		} else {
+			reply, err = b.client.Chat(ctx, messages)
+		}
 		if err != nil {
 			fmt.Printf("ERROR: %v\n\n", err)
 			errored++
@@ -123,9 +135,14 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 
 		a := witness.ParseAnswer(reply.Content)
 
+		// Checks judge the raw answer, so they measure the model, not the fix.
 		results := evals.Check(c, a, reply.FinishReason, b.rules)
+		fixed, applied := autofix(c.Lang, a.Spoken, b.rules)
 
 		record.RawAnswer = reply.Content
+		record.SpokenRaw = a.Spoken
+		record.SpokenFixed = fixed
+		record.AutofixApplied = applied
 		record.Cited = a.Cited
 		record.Handoff = a.Handoff
 		record.Checks = results
@@ -154,15 +171,25 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			failed++
 		}
 
-		fmt.Printf("provided: %s\ncited:    %s\nexpected: %s\n> %s\n%s%s  (%d tokens out, %s)\n\n",
+		usage := fmt.Sprintf("(%d tokens out, %s)", reply.OutputTokens, reply.Latency.Round(100*time.Millisecond))
+		if routed {
+			usage = "ROUTED"
+		}
+
+		autofixLine := ""
+		if len(applied) > 0 {
+			autofixLine = fmt.Sprintf("  ~ autofix: %s\n", strings.Join(applied, ", "))
+		}
+
+		fmt.Printf("provided: %s\ncited:    %s\nexpected: %s\n> %s\n%s%s%s  %s\n\n",
 			joinOrNone(c.SourceIDs),
 			joinOrNone(a.Cited),
 			joinOrNone(c.Expect.ExpectedSources),
 			a.Spoken,
+			autofixLine,
 			failures.String(),
 			verdict,
-			reply.OutputTokens,
-			reply.Latency.Round(100*time.Millisecond),
+			usage,
 		)
 	}
 

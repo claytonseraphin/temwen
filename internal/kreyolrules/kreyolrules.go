@@ -17,6 +17,9 @@ type Rule struct {
 	Avoid  string   `json:"avoid"`
 	Prefer []string `json:"prefer"`
 	Note   string   `json:"note"`
+	// AutoFix marks a rule safe to apply to answers automatically: avoid is
+	// replaced with Prefer[0]. Absent means false.
+	AutoFix bool `json:"auto_fix"`
 }
 
 // Load reads one rule per line from a JSONL file.
