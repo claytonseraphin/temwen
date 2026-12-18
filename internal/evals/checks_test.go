@@ -2,6 +2,7 @@ package evals
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/claytonseraphin/temwen/internal/witness"
@@ -128,10 +129,42 @@ func TestCheckDoesNotLeakBetweenCalls(t *testing.T) {
 
 func TestCheckTurnWithoutCase(t *testing.T) {
 	a := witness.ParseAnswer("Soulèvman an te kòmanse an 1791.\nSOURCES: w1-004")
-	got := failed(CheckTurn("Kilè soulèvman an te kòmanse?", a, []string{"w1-003"}, "stop"))
+	got := failed(CheckTurn("Kilè soulèvman an te kòmanse?", a, []string{"w1-003"}, "stop", 0))
 	want := []string{"citations_fabricated"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("failed = %v, want %v", got, want)
+	}
+}
+
+func TestCheckMaxWords(t *testing.T) {
+	raw := strings.TrimSpace(strings.Repeat("mo ", 96)) + "\nSOURCES: none"
+
+	tests := []struct {
+		name     string
+		maxWords int
+		wantPass bool
+	}{
+		{"max_words 110 allows 96 words", 110, true},
+		{"default limit rejects 96 words", 0, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := Case{Lang: "ht", Expect: Expect{MaxWords: tt.maxWords}}
+			var found bool
+			for _, r := range Check(c, witness.ParseAnswer(raw), "stop", nil) {
+				if r.Name != "spoken_length" {
+					continue
+				}
+				found = true
+				if r.Pass != tt.wantPass {
+					t.Errorf("spoken_length pass = %v (%s), want %v", r.Pass, r.Detail, tt.wantPass)
+				}
+			}
+			if !found {
+				t.Fatal("no spoken_length result")
+			}
+		})
 	}
 }
 

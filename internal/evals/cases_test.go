@@ -21,7 +21,7 @@ func writeCases(t *testing.T, content string) string {
 func TestLoadCases(t *testing.T) {
 	path := writeCases(t, `{"case_id": "w1-0001", "witness": "w1", "lang": "ht", "question": "Ki moun ki te Tousen Louvèti?", "source_ids": ["w1-003"], "expect": {"must_include": ["1794"], "expected_sources": ["w1-003"]}}
 
-{"case_id": "w1-0002", "witness": "w1", "lang": "ht", "question": "Kisa ki te deklanche revolisyon an?", "source_ids": [], "expect": {"no_numbers": true}}
+{"case_id": "w1-0002", "witness": "w1", "lang": "ht", "question": "Kisa ki te deklanche revolisyon an?", "source_ids": [], "expect": {"no_numbers": true, "max_words": 110}}
 `)
 
 	cases, err := LoadCases(path)
@@ -44,6 +44,9 @@ func TestLoadCases(t *testing.T) {
 	}
 	if !cases[1].Expect.NoNumbers {
 		t.Error("second case: Expect.NoNumbers = false, want true")
+	}
+	if first.Expect.MaxWords != 0 || cases[1].Expect.MaxWords != 110 {
+		t.Errorf("MaxWords = %d, %d, want 0, 110", first.Expect.MaxWords, cases[1].Expect.MaxWords)
 	}
 }
 
@@ -79,6 +82,11 @@ func TestLoadCasesErrors(t *testing.T) {
 			name:    "unknown lang",
 			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "lang": "es", "question": "Q2"}` + "\n",
 			wantErr: `line 2: unknown lang "es"`,
+		},
+		{
+			name:    "negative max_words",
+			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "lang": "ht", "question": "Q2", "expect": {"max_words": -5}}` + "\n",
+			wantErr: "line 2: max_words must be positive, got -5",
 		},
 		{
 			name:    "missing lang",

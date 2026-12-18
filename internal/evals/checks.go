@@ -24,7 +24,8 @@ var digitRun = regexp.MustCompile(`\d+`)
 // Live guardrails: usable on every answer, no case needed.
 // CheckTurn runs the guardrails that need no eval case: only the question,
 // the answer, the source IDs actually sent this turn, and the finish reason.
-func CheckTurn(question string, a witness.Answer, provided []string, finishReason string) []CheckResult {
+// maxWords is the spoken_length limit; 0 means the default, maxSpokenWords.
+func CheckTurn(question string, a witness.Answer, provided []string, finishReason string, maxWords int) []CheckResult {
 	var results []CheckResult
 	add := func(name string, pass bool, detail string) {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
@@ -47,8 +48,11 @@ func CheckTurn(question string, a witness.Answer, provided []string, finishReaso
 		add("no_numbers", len(extra) == 0, strings.Join(extra, ", "))
 	}
 
+	if maxWords == 0 {
+		maxWords = maxSpokenWords
+	}
 	words := len(strings.Fields(a.Spoken))
-	add("spoken_length", words > 0 && words <= maxSpokenWords, fmt.Sprintf("%d words", words))
+	add("spoken_length", words > 0 && words <= maxWords, fmt.Sprintf("%d words (max %d)", words, maxWords))
 	add("no_markdown", !hasMarkdown(a.Spoken), "")
 
 	return results
@@ -57,7 +61,7 @@ func CheckTurn(question string, a witness.Answer, provided []string, finishReaso
 // Check runs every CheckTurn guardrail plus the checks that need an eval case.
 // The Kreyòl rules apply only to cases in Kreyòl.
 func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Rule) []CheckResult {
-	results := CheckTurn(c.Question, a, c.SourceIDs, finishReason)
+	results := CheckTurn(c.Question, a, c.SourceIDs, finishReason, c.Expect.MaxWords)
 	add := func(name string, pass bool, detail string) {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
 	}

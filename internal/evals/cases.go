@@ -25,6 +25,9 @@ type Expect struct {
 	NoNumbers       bool     `json:"no_numbers"`
 	ExpectedSources []string `json:"expected_sources"`
 	ShouldHandoff   bool     `json:"should_handoff"`
+	// MaxWords overrides the default spoken_length limit for this case.
+	// 0 (absent) means the default.
+	MaxWords int `json:"max_words"`
 }
 
 func LoadCases(path string) ([]Case, error) {
@@ -64,6 +67,10 @@ func LoadCases(path string) ([]Case, error) {
 
 		if !langs[c.Lang] {
 			return nil, fmt.Errorf("%s line %d: unknown lang %q (want ht, fr or en)", path, lineNumber, c.Lang)
+		}
+
+		if c.Expect.MaxWords < 0 {
+			return nil, fmt.Errorf("%s line %d: max_words must be positive, got %d", path, lineNumber, c.Expect.MaxWords)
 		}
 
 		if seen[c.CaseID] {
