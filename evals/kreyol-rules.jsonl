@@ -31,3 +31,4 @@
 {"avoid": "jwiyen", "prefer": ["jwen"], "auto_fix": true, "note": "Spelling."}
 {"avoid_regex": "\\bnan (1[0-9]{3})\\b", "prefer": ["an $1"], "display": "Write \"an 1801\", not \"nan 1801\"", "auto_fix": true, "note": "A year alone takes an, not nan."}
 {"avoid": "regne", "prefer": ["renye"], "auto_fix": true, "note": "Variant of renye (régner)."}
+{"avoid": "liberte", "prefer": ["libète"], "auto_fix": true, "note": "French spelling; Kreyòl is libète."}
