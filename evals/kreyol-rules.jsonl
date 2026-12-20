@@ -27,3 +27,7 @@
 {"avoid": "li te depòte", "prefer": ["yo te depòte l"], "note": "Kreyòl has no passive; the subject is the people who deported him."}
 {"avoid": "epi li te pran vanjans pou ras li a.", "prefer": ["epi li te pran vanjans pou ras li."], "note": "Kreyòl does not use the definite article 'a' in this context."}
 {"avoid": "franse", "prefer": ["fransè"], "auto_fix": true, "note": "Spelling."}
+{"avoid": "jwiyè", "prefer": ["jiyè"], "note": "Spelling."}
+{"avoid": "plasyon", "prefer": ["plantasyon"], "auto_fix": true, "note": "Spelling."}
+{"avoid": "join", "prefer": ["rejwenn"], "auto_fix": true, "note": "Spelling."}
+{"avoid": "jwiyen", "prefer": ["jwen"], "auto_fix": true, "note": "Spelling."}

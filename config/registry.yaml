@@ -14,6 +14,24 @@ models:
       chat_template_kwargs:
         enable_thinking: false
 
+  gemma4-12b-local:
+    provider: openai-compatible
+    url: http://localhost:11434/v1/chat/completions
+    model: gemma4:12b
+    max_tokens: 400
+    temperature: 0.3
+    timeout: 120s
+    extra:
+      reasoning_effort: none   # or think: false — whichever the curl test confirms
+
+  gemma4-12b-think:
+    provider: openai-compatible
+    url: http://localhost:11434/v1/chat/completions
+    model: gemma4:12b
+    max_tokens: 3000
+    temperature: 0.3
+    timeout: 300s
+
   claude-haiku:
     provider: anthropic
     model: claude-haiku-5-5
