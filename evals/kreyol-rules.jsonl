@@ -1,4 +1,3 @@
-{"avoid": "sou Plèn Dinò", "prefer": ["nan Plèn Dinò"], "note": "Plèn Dinò is a region: 'nan Plèn Dinò'. Streets/roads take 'sou' (sou Dèlma)."}
 {"avoid": "dokiman mwen genyen pa", "prefer": ["dokiman mwen genyen yo pa", "dokiman mwen yo pa"], "note": "plural needs 'yo' before the verb"}
 {"avoid": "pa kouvèti", "prefer": ["pa kouvri"], "auto_fix": true, "note": "'kouvri' is the verb (to cover); 'kouvèti' is a noun"}
 {"avoid": "naskans nan esklavaj", "prefer": ["te fèt", "te pran nesans li"], "note": "literal translation of 'born into slavery'"}
@@ -21,7 +20,6 @@
 {"avoid": "Repiblik Fransè", "prefer": ["Lafrans", "fransè yo"], "note": "Word-for-word from République française; in Kreyòl, Lafrans (the country) or fransè yo (the people)."}
 {"avoid": "Bréda", "prefer": ["Breda"], "auto_fix": true, "note": "Spelling. Creole grammar does not have acute accent"}
 {"avoid": "rèyen", "prefer": ["renye"], "auto_fix": true,"note": "not a standard word in Haitian Creole"}
-{"avoid": "nan 1801", "prefer": ["an 1801"], "note": "Year alone takes an."}
 {"avoid": "antreprann vanjans", "prefer": ["pran vanjans"], "note": "literal translation of 'undertook vengeance'"}
 {"avoid": "Konstitisyon 1801 la", "prefer": ["Konstitisyon 1801 an"], "note": "Year alone takes an."}
 {"avoid": "li te depòte", "prefer": ["yo te depòte l"], "note": "Kreyòl has no passive; the subject is the people who deported him."}
@@ -31,3 +29,4 @@
 {"avoid": "plasyon", "prefer": ["plantasyon"], "auto_fix": true, "note": "Spelling."}
 {"avoid": "join", "prefer": ["rejwenn"], "auto_fix": true, "note": "Spelling."}
 {"avoid": "jwiyen", "prefer": ["jwen"], "auto_fix": true, "note": "Spelling."}
+{"avoid_regex": "\\bnan (1[0-9]{3})\\b", "prefer": ["an $1"], "display": "Write \"an 1801\", not \"nan 1801\"", "auto_fix": true, "note": "A year alone takes an, not nan."}
