@@ -6,7 +6,7 @@
 {"avoid": "li te vin konnen kòm", "prefer": ["yo te vin konnen l sou non"], "note": "'konnen' here means 'he knew', not 'was known as'"}
 {"avoid": "gouvènen", "prefer": ["gouvène", "gouvènè"], "note": "not a Kreyòl word; 'gouvène' is the verb, 'gouvènè' is governor"}
 {"avoid": "li te arete", "prefer": ["yo te arete l", "yo te rive arete l"], "auto_fix": true, "note": "Kreyòl has no passive; the subject is the people who arrested him."}
-{"avoid": "te abolisyon", "prefer": ["te aboli"], "note": "abolisyon is a noun; after te use the verb aboli."}
+{"avoid": "te abolisyon", "prefer": ["te aboli"], "auto_fix": true, "note": "abolisyon is a noun; after te use the verb aboli."}
 {"avoid": "abolisyone", "prefer": ["aboli"], "auto_fix": true, "note": "Not a word; the verb is aboli."}
 {"avoid": "pwomilge", "prefer": ["pibliye"], "auto_fix": true, "note": "Too formal for spoken Kreyòl."}
 {"avoid": "li te vin konnen l", "prefer": ["yo te vin konnen l"], "auto_fix": true, "note": "Others named him; he is not the subject."}
@@ -30,3 +30,4 @@
 {"avoid": "join", "prefer": ["rejwenn"], "auto_fix": true, "note": "Spelling."}
 {"avoid": "jwiyen", "prefer": ["jwen"], "auto_fix": true, "note": "Spelling."}
 {"avoid_regex": "\\bnan (1[0-9]{3})\\b", "prefer": ["an $1"], "display": "Write \"an 1801\", not \"nan 1801\"", "auto_fix": true, "note": "A year alone takes an, not nan."}
+{"avoid": "regne", "prefer": ["renye"], "auto_fix": true, "note": "Variant of renye (régner)."}
