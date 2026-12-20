@@ -20,6 +20,8 @@ func TestAutofix(t *testing.T) {
 		{"Kreyòl answer is fixed", "ht", "Yo te abolisyon li.", "Yo te aboli li.", []string{"te abolisyon→te aboli"}},
 		{"French answer is not", "fr", "te abolisyon", "te abolisyon", nil},
 		{"English answer is not", "en", "te abolisyon", "te abolisyon", nil},
+		{"lines are joined in every language", "fr", "Un.\n\nDeux.", "Un. Deux.", []string{"line breaks→paragraph"}},
+		{"phrase split over two lines", "ht", "Yo te\nabolisyon li.", "Yo te aboli li.", []string{"line breaks→paragraph", "te abolisyon→te aboli"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

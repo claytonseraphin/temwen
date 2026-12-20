@@ -136,7 +136,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 		a := witness.ParseAnswer(reply.Content)
 
 		// Checks judge the raw answer, so they measure the model, not the fix.
-		results := evals.Check(c, a, reply.FinishReason, b.rules)
+		results := evals.Check(c, a, reply.FinishReason, b.rules, b.sources)
 		fixed, applied := autofix(c.Lang, a.Spoken, b.rules)
 
 		record.RawAnswer = reply.Content

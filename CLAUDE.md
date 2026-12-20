@@ -43,11 +43,11 @@ The Anthropic model needs `ANTHROPIC_API_KEY` exported in the shell. Never print
 cmd/temwen-eval/       eval runner (package main): load → loop over cases → chat → parse → check → report
 internal/config/       registry loader (registry.yaml → Registry: witnesses, models, glossary)
 internal/glossary/     glossary Entry, Load, Render (Kreyòl terms rendered into prompts)
-internal/kreyolrules/  Rule, Load, Render (phrases to avoid, rendered into prompts and checked)
+internal/kreyolrules/  Rule, Load, Render, ApplyAutoFix (phrases or regexes to avoid: rendered into prompts, checked, auto-fixed)
 internal/llm/          ChatModel interface + OpenAIClient + AnthropicClient, New(model) picks by provider
 internal/sources/      Source struct, Load → map[id]Source
-internal/witness/      Answer, ParseAnswer (spoken text + SOURCES: + HANDOFF: lines)
-internal/evals/        Case/Expect, LoadCases, CheckTurn (no case needed) and Check (case checks)
+internal/witness/      Answer, ParseAnswer (spoken text + SOURCES: + HANDOFF: lines), JoinLines
+internal/evals/        Case/Expect, LoadCases, CheckTurn (no case needed) and Check (case checks); months.go = month names, owner-reviewed
 config/registry.yaml   witnesses, models, default_model, glossary path
 prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}} and {{kreyol_rules}}
 data/glossary.jsonl    shared Kreyòl glossary
@@ -56,7 +56,7 @@ evals/                 cases.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gi
 docs/                  design docs, status, diagrams
 ```
 
-Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `kreyolrules`; `config` → `glossary`, `kreyolrules`. No package imports `cmd`, and `witness` knows nothing about `evals`.
+Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `kreyolrules`, `sources`; `config` → `glossary`, `kreyolrules`. No package imports `cmd`, and `witness` knows nothing about `evals`.
 
 ---
 
@@ -66,11 +66,11 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 
 **Era dates:** a witness's `era.end` is exclusive: the era covers dates from `start` up to, but not including, `end`, so one era's `end` can equal the next era's `start`.
 
-**Per case:** `userMessage(case, sources)` builds the user message: `LANGUAGE: <case lang>` + sources (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason, reg.Rules)` → report.
+**Per case:** `userMessage(case, sources)` builds the user message: `LANGUAGE: <case lang>` + sources (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason, reg.Rules, sources)` → `autofix` → report. Checks judge the raw answer, never the fixed one. `autofix` joins lines into one paragraph (every language, logged as `line breaks→paragraph`), then applies the `auto_fix` Kreyòl rules (`ht` only); the result is saved as `spoken_fixed` and `autofix_applied`.
 
 **Checks are two layers:**
-- `CheckTurn(question, answer, providedSourceIDs, finishReason, maxWords)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent; numbers repeated from the question are allowed), `spoken_length` (≤ `maxWords`, 0 = default 90; `Check` passes the case's `max_words`), `no_markdown`.
-- `Check(case, answer, finishReason, rules)` = `CheckTurn` + `kreyol_rules` (`ht` cases only: no `avoid` phrase in the spoken text), `language` (marker-word count vs. the case's `lang`; ties and answers under 5 words pass), `includes:*`, `excludes:*` (whole words or phrases, case-insensitive), `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
+- `CheckTurn(question, answer, providedSourceIDs, finishReason, maxWords)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent; numbers repeated from the question are allowed), `spoken_length` (≤ `maxWords`, 0 = default 90; `Check` passes the case's `max_words`), `no_markdown`, `no_line_breaks` (spoken text is one paragraph).
+- `Check(case, answer, finishReason, rules, sources)` = `CheckTurn` + `kreyol_rules` (`ht` cases only: no `avoid` phrase or `avoid_regex` match in the spoken text, lines joined first), `language` (marker-word count vs. the case's `lang`; ties and answers under 5 words pass), `dates_supported` (skipped without sources: a month directly followed by a 4-digit year must match a month+year pair in the provided sources; a month alone must appear in them with any year. Source pairs come from `YYYY-MM-DD` dates, from the year directly after a month in the text ("April 1803"), or else from the year opening its chronology entry, `<year>:` or `<year>s:` ("1802: … arrested in June" = June 1802). It checks that the date exists, not that it goes with the right event), `includes:*`, `excludes:*` (whole words or phrases, case-insensitive), `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
 - Base checks on what was **provided** (ground truth), never only on what the model **cited** (a claim).
 
 ---
@@ -94,7 +94,8 @@ All data files are **JSONL: one complete JSON object per line**, no trailing com
 
 - `evals/cases.jsonl` — the test: `case_id`, `witness`, `lang` (`ht`, `fr` or `en`), `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`, `max_words` (optional, overrides the 90-word `spoken_length` limit; must not be negative)}.
 - `evals/reviews.jsonl` — what happened: `case_id`, `reviewed_at`, `model`, `prompt_version`, `model_answer`, `corrected_answer`, `issues` (tags), `notes`. Append-only.
-- `evals/kreyol-rules.jsonl` — `avoid` (a specific phrase), `prefer` (list), `note`. Rules are narrow phrases, never grammar generalizations ("sou Dèlma" is correct Kreyòl).
+- `evals/kreyol-rules.jsonl` — exactly one of `avoid` (a specific phrase) or `avoid_regex` (Go regexp, matched ignoring case, whole words only); `prefer` (list, best first), `auto_fix` (optional: replace with `prefer[0]`), `note`. Regex rules also require `display`, the line shown in the prompt instead of the regex, and `prefer[0]` may use groups (`an $1`; write `${1}` before a letter or digit). In JSON, double the backslashes: `"\\bnan (1[0-9]{3})\\b"`. Rules are narrow phrases, never grammar generalizations ("sou Dèlma" is correct Kreyòl).
+- `internal/evals/months.go` — month names (Kreyòl, French, English, known misspellings) for `dates_supported`. Don't add variants without asking the owner. Names that are also common words (`me`, `mas`, `out`, `may`, `march`) count only right before a 4-digit year or right after "mwa".
 - `data/glossary.jsonl` — `kreyol`, `french`, `english` (optional), `type` (person/place/term), `aliases`.
 - `data/sources/*.jsonl` — `id`, `shelf`, `title`, `date`, `type` (primary/scholarship/notes), `lang`, `rights` (list, e.g. `pd-us`, `pd-fr`, `notes`), `text` (**full text, never abbreviated with `...`**).
 

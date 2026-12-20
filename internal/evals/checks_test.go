@@ -106,7 +106,7 @@ func TestCheckRealRuns(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := failed(Check(tt.c, witness.ParseAnswer(tt.raw), tt.finish, nil))
+			got := failed(Check(tt.c, witness.ParseAnswer(tt.raw), tt.finish, nil, nil))
 			slices.Sort(got)
 			want := slices.Clone(tt.wantFailed)
 			slices.Sort(want)
@@ -120,8 +120,8 @@ func TestCheckRealRuns(t *testing.T) {
 func TestCheckDoesNotLeakBetweenCalls(t *testing.T) {
 	c := Case{Lang: "ht"}
 	a := witness.ParseAnswer("Mwen pa ka di w.\nSOURCES: none")
-	first := len(Check(c, a, "stop", nil))
-	second := len(Check(c, a, "stop", nil))
+	first := len(Check(c, a, "stop", nil, nil))
+	second := len(Check(c, a, "stop", nil, nil))
 	if first != second {
 		t.Fatalf("second call returned %d results, first returned %d: results are leaking between calls", second, first)
 	}
@@ -152,7 +152,7 @@ func TestCheckMaxWords(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := Case{Lang: "ht", Expect: Expect{MaxWords: tt.maxWords}}
 			var found bool
-			for _, r := range Check(c, witness.ParseAnswer(raw), "stop", nil) {
+			for _, r := range Check(c, witness.ParseAnswer(raw), "stop", nil, nil) {
 				if r.Name != "spoken_length" {
 					continue
 				}
@@ -218,7 +218,7 @@ func TestCheckIncludesWholeWords(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := failed(Check(c, witness.ParseAnswer(tt.raw), "stop", nil)); !slices.Equal(got, tt.wantFailed) {
+			if got := failed(Check(c, witness.ParseAnswer(tt.raw), "stop", nil, nil)); !slices.Equal(got, tt.wantFailed) {
 				t.Errorf("failed checks = %v, want %v", got, tt.wantFailed)
 			}
 		})
@@ -279,7 +279,7 @@ func TestNoNumbers(t *testing.T) {
 				c.Question = tt.question
 
 				var found []CheckResult
-				for _, r := range Check(c, witness.ParseAnswer(tt.spoken+"\nSOURCES: none"), "stop", nil) {
+				for _, r := range Check(c, witness.ParseAnswer(tt.spoken+"\nSOURCES: none"), "stop", nil, nil) {
 					if r.Name == "no_numbers" {
 						found = append(found, r)
 					}
@@ -293,5 +293,29 @@ func TestNoNumbers(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestNoLineBreaks(t *testing.T) {
+	tests := []struct {
+		name       string
+		raw        string
+		wantPass   bool
+		wantDetail string
+	}{
+		{"single paragraph", "Premye fraz. Dezyèm fraz.\n\nSOURCES: none", true, "1 lines"},
+		{"several lines", "Premye fraz.\n\nDezyèm fraz.\nTwazyèm fraz.\nSOURCES: none", false, "3 lines"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			results := CheckTurn("", witness.ParseAnswer(tt.raw), nil, "stop", 0)
+			i := slices.IndexFunc(results, func(r CheckResult) bool { return r.Name == "no_line_breaks" })
+			if i < 0 {
+				t.Fatal("no no_line_breaks result")
+			}
+			if r := results[i]; r.Pass != tt.wantPass || r.Detail != tt.wantDetail {
+				t.Errorf("no_line_breaks = pass %v, detail %q; want pass %v, detail %q", r.Pass, r.Detail, tt.wantPass, tt.wantDetail)
+			}
+		})
 	}
 }

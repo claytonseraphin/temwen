@@ -9,14 +9,24 @@ import (
 // ApplyAutoFix replaces, in text, every whole-word match of an auto_fix rule's
 // avoid phrase with its first prefer phrase, ignoring case. Rules run in order,
 // each on the result of the previous one. applied lists each rule that changed
-// something, as "avoid→prefer".
+// something, as "avoid→prefer"; a regex rule lists the texts it replaced, as
+// "nan 1801→an 1801".
 //
 // Word boundaries follow the kreyol_rules check: the characters on both sides
 // must not be letters, digits or accent marks, so "te abolisyone" is untouched.
 func ApplyAutoFix(text string, rules []Rule) (fixed string, applied []string) {
 	fixed = text
 	for _, r := range rules {
-		if !r.AutoFix || r.Avoid == "" || len(r.Prefer) == 0 {
+		if !r.AutoFix || len(r.Prefer) == 0 {
+			continue
+		}
+		if r.re != nil {
+			var changes []string
+			fixed, changes = r.replaceRegex(fixed)
+			applied = append(applied, changes...)
+			continue
+		}
+		if r.Avoid == "" {
 			continue
 		}
 		var changed bool

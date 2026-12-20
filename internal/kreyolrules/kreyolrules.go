@@ -7,19 +7,29 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
-// Rule says which phrase to avoid and what to write instead, best choice first.
+// Rule says what to avoid and what to write instead, best choice first. Exactly
+// one of Avoid (a literal phrase) and AvoidRegex is set. Regex rules must come
+// from Load, which compiles them.
 type Rule struct {
-	Avoid  string   `json:"avoid"`
-	Prefer []string `json:"prefer"`
-	Note   string   `json:"note"`
+	Avoid string `json:"avoid"`
+	// AvoidRegex is a Go regexp, matched ignoring case. Prefer[0] may use its
+	// groups: "an $1".
+	AvoidRegex string   `json:"avoid_regex"`
+	Prefer     []string `json:"prefer"`
+	// Display is the prompt line of a regex rule, shown instead of the regex.
+	Display string `json:"display"`
+	Note    string `json:"note"`
 	// AutoFix marks a rule safe to apply to answers automatically: avoid is
 	// replaced with Prefer[0]. Absent means false.
 	AutoFix bool `json:"auto_fix"`
+
+	re *regexp.Regexp // compiled AvoidRegex; nil for a literal rule
 }
 
 // Load reads one rule per line from a JSONL file.
@@ -53,8 +63,15 @@ func Load(path string) ([]Rule, error) {
 			return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
 		}
 
-		if strings.TrimSpace(r.Avoid) == "" || len(r.Prefer) == 0 {
-			return nil, fmt.Errorf("%s line %d: avoid and prefer are required", path, lineNumber)
+		field, value := "avoid", r.Avoid
+		if r.AvoidRegex != "" {
+			if r.Avoid != "" {
+				return nil, fmt.Errorf("%s line %d: avoid and avoid_regex cannot both be set", path, lineNumber)
+			}
+			field, value = "avoid_regex", r.AvoidRegex
+		}
+		if strings.TrimSpace(value) == "" || len(r.Prefer) == 0 {
+			return nil, fmt.Errorf("%s line %d: %s and prefer are required", path, lineNumber, field)
 		}
 		for _, p := range r.Prefer {
 			if strings.TrimSpace(p) == "" {
@@ -62,10 +79,21 @@ func Load(path string) ([]Rule, error) {
 			}
 		}
 
-		// Answers are matched ignoring case, so duplicates are too.
-		key := strings.ToLower(r.Avoid)
+		// Answers are matched ignoring case, so duplicate phrases are too. A
+		// regex is compared as written: \b and \B differ.
+		key := field + ":" + value
+		if r.AvoidRegex != "" {
+			if err := r.compileRegex(); err != nil {
+				return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
+			}
+		} else {
+			if r.Display != "" {
+				return nil, fmt.Errorf("%s line %d: display is only for avoid_regex rules", path, lineNumber)
+			}
+			key = strings.ToLower(key)
+		}
 		if seen[key] {
-			return nil, fmt.Errorf("%s line %d: duplicate avoid: %q", path, lineNumber, r.Avoid)
+			return nil, fmt.Errorf("%s line %d: duplicate %s: %q", path, lineNumber, field, value)
 		}
 		seen[key] = true
 
@@ -79,11 +107,17 @@ func Load(path string) ([]Rule, error) {
 	return rules, nil
 }
 
-// Render returns one line per rule: Write "a" (or "b"), not "c".
+// Render returns one line per rule: Write "a" (or "b"), not "c". A regex rule is
+// shown as its Display text.
 // Notes are for people and are not rendered.
 func Render(rules []Rule) string {
 	lines := make([]string, 0, len(rules))
 	for _, r := range rules {
+		if r.AvoidRegex != "" {
+			lines = append(lines, strings.TrimSuffix(r.Display, ".")+".")
+			continue
+		}
+
 		var quoted []string
 		for _, p := range r.Prefer {
 			quoted = append(quoted, `"`+p+`"`)

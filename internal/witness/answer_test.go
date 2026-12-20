@@ -105,3 +105,25 @@ func TestParseAnswer(t *testing.T) {
 		})
 	}
 }
+
+func TestJoinLines(t *testing.T) {
+	tests := []struct {
+		name      string
+		spoken    string
+		want      string
+		wantLines int
+	}{
+		{"single paragraph is untouched", "Premye fraz.  Dezyèm fraz.", "Premye fraz.  Dezyèm fraz.", 1},
+		{"two lines", "Premye fraz.\nDezyèm fraz.", "Premye fraz. Dezyèm fraz.", 2},
+		{"lines are trimmed, blank lines dropped", "Premye fraz. \n\n  Dezyèm fraz.", "Premye fraz. Dezyèm fraz.", 2},
+		{"empty", "", "", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, lines := JoinLines(tt.spoken)
+			if got != tt.want || lines != tt.wantLines {
+				t.Errorf("JoinLines() = %q, %d; want %q, %d", got, lines, tt.want, tt.wantLines)
+			}
+		})
+	}
+}

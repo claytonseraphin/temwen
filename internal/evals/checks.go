@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/claytonseraphin/temwen/internal/kreyolrules"
+	"github.com/claytonseraphin/temwen/internal/sources"
 	"github.com/claytonseraphin/temwen/internal/witness"
 )
 
@@ -55,12 +56,16 @@ func CheckTurn(question string, a witness.Answer, provided []string, finishReaso
 	add("spoken_length", words > 0 && words <= maxWords, fmt.Sprintf("%d words (max %d)", words, maxWords))
 	add("no_markdown", !hasMarkdown(a.Spoken), "")
 
+	_, lines := witness.JoinLines(a.Spoken)
+	add("no_line_breaks", !strings.Contains(a.Spoken, "\n"), fmt.Sprintf("%d lines", lines))
+
 	return results
 }
 
 // Check runs every CheckTurn guardrail plus the checks that need an eval case.
-// The Kreyòl rules apply only to cases in Kreyòl.
-func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Rule) []CheckResult {
+// The Kreyòl rules apply only to cases in Kreyòl. srcs holds the loaded sources
+// by ID; only the ones the case provides are read.
+func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Rule, srcs map[string]sources.Source) []CheckResult {
 	results := CheckTurn(c.Question, a, c.SourceIDs, finishReason, c.Expect.MaxWords)
 	add := func(name string, pass bool, detail string) {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
@@ -70,11 +75,15 @@ func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Ru
 	add("language", pass, detail)
 
 	if c.Lang == "ht" && len(rules) > 0 {
+		// Lines are joined first, as the auto-fix does, so a phrase split over
+		// two lines is flagged whenever it is fixed.
+		spoken, _ := witness.JoinLines(a.Spoken)
 		var found []string
 		for _, r := range rules {
-			if containsPhrase(a.Spoken, r.Avoid) {
+			if containsPhrase(spoken, r.Avoid) {
 				found = append(found, r.Avoid)
 			}
+			found = append(found, r.FindRegex(spoken)...)
 		}
 		add("kreyol_rules", len(found) == 0, strings.Join(found, ", "))
 	}
@@ -91,6 +100,16 @@ func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Ru
 	if c.Expect.NoNumbers && len(c.SourceIDs) > 0 {
 		extra := numbersNotIn(a.Spoken, c.Question)
 		add("no_numbers", len(extra) == 0, strings.Join(extra, ", "))
+	}
+
+	// Refusals have no sources, so there is nothing to compare with.
+	if len(c.SourceIDs) > 0 {
+		sent := make([]sources.Source, 0, len(c.SourceIDs))
+		for _, id := range c.SourceIDs {
+			sent = append(sent, srcs[id])
+		}
+		unsupported := unsupportedDates(a.Spoken, sent)
+		add("dates_supported", len(unsupported) == 0, strings.Join(unsupported, ", "))
 	}
 
 	provided := toSet(c.SourceIDs)

@@ -1,6 +1,9 @@
 package evals
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/claytonseraphin/temwen/internal/kreyolrules"
@@ -27,6 +30,7 @@ func TestCheckKreyolRules(t *testing.T) {
 		{"one phrase", "ht", rules, "Li te gouvènen tout Ispanyola.", true, false, "gouvènen"},
 		{"several phrases, in rule order", "ht", rules, "Li te abolisyon esklavaj e li te gouvènen.", true, false, "gouvènen, te abolisyon"},
 		{"case-insensitive", "ht", rules, "GOUVÈNEN", true, false, "gouvènen"},
+		{"split over two lines", "ht", rules, "Yo te\nabolisyon esklavaj.", true, false, "te abolisyon"},
 		{"part of a longer word", "ht", rules, "Yo te abolisyone esklavaj.", true, true, ""},
 		{"accented spelling is a different word", "ht", rules, "Li te goumen kont Anglè yo.", true, true, ""},
 		{"not run for French", "fr", rules, "Un angle.", false, false, ""},
@@ -38,7 +42,7 @@ func TestCheckKreyolRules(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var found []CheckResult
 			a := witness.ParseAnswer(tt.spoken + "\nSOURCES: none")
-			for _, r := range Check(Case{Lang: tt.lang}, a, "stop", tt.rules) {
+			for _, r := range Check(Case{Lang: tt.lang}, a, "stop", tt.rules, nil) {
 				if r.Name == "kreyol_rules" {
 					found = append(found, r)
 				}
@@ -61,9 +65,19 @@ func TestCheckKreyolRules(t *testing.T) {
 }
 
 // TestAutoFixAgreesWithCheck keeps the two matchers in step: the auto-fix must
-// change a text exactly when the kreyol_rules check finds the phrase in it.
+// change a text exactly when the kreyol_rules check flags it.
 func TestAutoFixAgreesWithCheck(t *testing.T) {
-	rule := kreyolrules.Rule{Avoid: "te abolisyon", Prefer: []string{"te aboli"}, AutoFix: true}
+	path := filepath.Join(t.TempDir(), "rules.jsonl")
+	content := `{"avoid": "te abolisyon", "prefer": ["te aboli"], "auto_fix": true}
+{"avoid_regex": "\\bnan (1[0-9]{3})\\b", "prefer": ["an $1"], "display": "d", "auto_fix": true}`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := kreyolrules.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	texts := []string{
 		"yo te abolisyon esklavaj",
 		"Te abolisyon an",
@@ -73,13 +87,22 @@ func TestAutoFixAgreesWithCheck(t *testing.T) {
 		"ête abolisyon",
 		"(te abolisyon)",
 		"te abolisyon1",
+		"li te gouvène nan 1801",
+		"Nan 1794, li rejwenn yo",
+		"Nan ane 1770 yo",
+		"ènan 1801",
+		"nan 1801è",
+		"nan 18012",
 		"",
 	}
-	for _, text := range texts {
-		found := containsPhrase(text, rule.Avoid)
-		_, applied := kreyolrules.ApplyAutoFix(text, []kreyolrules.Rule{rule})
-		if found != (len(applied) > 0) {
-			t.Errorf("%q: check found=%v, auto-fix applied=%v", text, found, applied)
+	for _, rule := range rules {
+		one := []kreyolrules.Rule{rule}
+		for _, text := range texts {
+			flagged := slices.Contains(failed(Check(Case{Lang: "ht"}, witness.Answer{Spoken: text}, "stop", one, nil)), "kreyol_rules")
+			_, applied := kreyolrules.ApplyAutoFix(text, one)
+			if flagged != (len(applied) > 0) {
+				t.Errorf("%q: check flagged=%v, auto-fix applied=%v", text, flagged, applied)
+			}
 		}
 	}
 }

@@ -1,12 +1,26 @@
 package main
 
-import "github.com/claytonseraphin/temwen/internal/kreyolrules"
+import (
+	"strings"
 
-// autofix returns the spoken text after the Kreyòl auto-fix rules, and which
-// rules applied. Only Kreyòl answers are fixed; others come back unchanged.
+	"github.com/claytonseraphin/temwen/internal/kreyolrules"
+	"github.com/claytonseraphin/temwen/internal/witness"
+)
+
+// lineBreakFix is the autofix_applied entry for joined lines.
+const lineBreakFix = "line breaks→paragraph"
+
+// autofix returns the spoken text after the automatic fixes, and which ones
+// applied. Lines are joined into one paragraph in every language; the Kreyòl
+// auto-fix rules then run on Kreyòl answers only.
 func autofix(lang, spoken string, rules []kreyolrules.Rule) (fixed string, applied []string) {
-	if lang != "ht" {
-		return spoken, nil
+	fixed, _ = witness.JoinLines(spoken)
+	if strings.Contains(spoken, "\n") {
+		applied = append(applied, lineBreakFix)
 	}
-	return kreyolrules.ApplyAutoFix(spoken, rules)
+	if lang != "ht" {
+		return fixed, applied
+	}
+	fixed, ruleFixes := kreyolrules.ApplyAutoFix(fixed, rules)
+	return fixed, append(applied, ruleFixes...)
 }
