@@ -61,11 +61,15 @@ type Witness struct {
 	HandoffTo   []string `yaml:"handoff_to"`
 	// HandoffEra is written after "HANDOFF:" when this witness hands off,
 	// e.g. "1804-1915".
-	HandoffEra    string       `yaml:"handoff_era"`
-	HandoffLines  HandoffLines `yaml:"handoff_lines"`
-	Voice         string       `yaml:"voice"`
-	PromptText    string       `yaml:"-"`
-	PromptVersion string       `yaml:"-"`
+	HandoffEra   string       `yaml:"handoff_era"`
+	HandoffLines HandoffLines `yaml:"handoff_lines"`
+	Voice        string       `yaml:"voice"`
+	// DefaultMaxWords is this witness's spoken_length limit, used when a case
+	// sets no max_words. A pointer, so an explicit 0 is an error rather than
+	// "not set".
+	DefaultMaxWords *int   `yaml:"default_max_words"`
+	PromptText      string `yaml:"-"`
+	PromptVersion   string `yaml:"-"`
 }
 
 // HandoffLines is what a witness says when it hands off, one line per
@@ -89,6 +93,14 @@ func (h HandoffLines) For(lang string) (line string, ok bool) {
 		line = h.EN
 	}
 	return line, line != ""
+}
+
+// MaxWords returns the witness's default_max_words, or 0 when it is not set.
+func (w Witness) MaxWords() int {
+	if w.DefaultMaxWords == nil {
+		return 0
+	}
+	return *w.DefaultMaxWords
 }
 
 // isZero reports whether no handoff line is set.
@@ -130,6 +142,10 @@ func ComputePromptVersion(promptPath, rendered string) string {
 
 func (reg *Registry) validate() error {
 	for id, w := range reg.Witnesses {
+		if w.DefaultMaxWords != nil && *w.DefaultMaxWords <= 0 {
+			return fmt.Errorf("witness %s: default_max_words must be greater than 0, got %d", id, *w.DefaultMaxWords)
+		}
+
 		for _, target := range w.HandoffTo {
 			if target == id {
 				return fmt.Errorf("witness %s: cannot hand off to itself", id)

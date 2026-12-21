@@ -59,7 +59,7 @@ func TestDatesSupported(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := Case{Lang: tt.lang, SourceIDs: tt.sourceIDs}
 			var found []CheckResult
-			for _, r := range Check(c, witness.ParseAnswer(tt.spoken+"\nSOURCES: none"), "stop", nil, srcs) {
+			for _, r := range Check(c, witness.ParseAnswer(tt.spoken+"\nSOURCES: none"), "stop", 0, nil, srcs) {
 				if r.Name == "dates_supported" {
 					found = append(found, r)
 				}

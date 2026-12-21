@@ -38,3 +38,5 @@
 {"avoid": "rantre ak fransè yo", "prefer": ["rejwenn fransè yo"], "kind": "word", "auto_fix": true, "note": "Joining a side is rejwenn."}
 {"avoid": "règne", "prefer": ["renye"], "auto_fix": true,"note": "not a standard word in Haitian Creole"}
 {"avoid": "abolí", "prefer": ["aboli"], "kind": "spelling", "auto_fix": true, "note": "Spelling."}
+{"avoid": "yon chèf rebèl yo", "prefer": ["youn nan chèf rebèl yo"], "kind": "grammar", "auto_fix": true, "note": "one of the rebel leaders."}
+{"avoid": "li te mande yo pou yo rejwenn l", "prefer": ["li te mande yo pou yo rejwenn li"], "kind": "grammar", "auto_fix": true, "note": "Avoid repeating the subject pronoun; Kreyòl prefers 'pou rejwenn li'."}

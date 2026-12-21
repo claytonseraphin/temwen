@@ -42,7 +42,7 @@ func TestCheckKreyolRules(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var found []CheckResult
 			a := witness.ParseAnswer(tt.spoken + "\nSOURCES: none")
-			for _, r := range Check(Case{Lang: tt.lang}, a, "stop", tt.rules, nil) {
+			for _, r := range Check(Case{Lang: tt.lang}, a, "stop", 0, tt.rules, nil) {
 				if r.Name == "kreyol_rules" {
 					found = append(found, r)
 				}
@@ -86,7 +86,7 @@ func TestCheckKreyolRulesKinds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			results := Check(Case{Lang: "ht"}, witness.Answer{Spoken: tt.spoken}, "stop", rules, nil)
+			results := Check(Case{Lang: "ht"}, witness.Answer{Spoken: tt.spoken}, "stop", 0, rules, nil)
 			i := slices.IndexFunc(results, func(r CheckResult) bool { return r.Name == "kreyol_rules" })
 			if i < 0 {
 				t.Fatal("no kreyol_rules result")
@@ -137,7 +137,7 @@ func TestAutoFixAgreesWithCheck(t *testing.T) {
 		one := []kreyolrules.Rule{rule}
 		for _, text := range texts {
 			flagged := false // failed or warned
-			for _, r := range Check(Case{Lang: "ht"}, witness.Answer{Spoken: text}, "stop", one, nil) {
+			for _, r := range Check(Case{Lang: "ht"}, witness.Answer{Spoken: text}, "stop", 0, one, nil) {
 				if r.Name == "kreyol_rules" {
 					flagged = !r.Pass || len(r.Warnings) > 0
 				}

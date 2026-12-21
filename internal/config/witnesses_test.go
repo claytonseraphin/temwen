@@ -128,6 +128,52 @@ func TestValidate(t *testing.T) {
 
 }
 
+func TestLoadDefaultMaxWords(t *testing.T) {
+	tests := []struct {
+		name    string
+		field   string // the witness's default_max_words line, if any
+		want    int    // MaxWords() after a successful load
+		wantErr string
+	}{
+		{"not set", "", 0, ""},
+		{"positive", "default_max_words: 110", 110, ""},
+		{"zero", "default_max_words: 0", 0, "witness w1: default_max_words must be greater than 0, got 0"},
+		{"negative", "default_max_words: -5", 0, "witness w1: default_max_words must be greater than 0, got -5"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			registry := `default_model: m1
+models:
+  m1: { provider: openai-compatible, url: "http://localhost:8080", max_tokens: 250 }
+witnesses:
+  w1:
+    prompt: witness-1.md
+    ` + tt.field + "\n"
+			for name, content := range map[string]string{"registry.yaml": registry, "witness-1.md": "prompt"} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			reg, err := Load(filepath.Join(dir, "registry.yaml"))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("expected an error containing %q, got %v", tt.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load returned an error: %v", err)
+			}
+			if got := reg.Witnesses["w1"].MaxWords(); got != tt.want {
+				t.Errorf("MaxWords() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestValidateModels(t *testing.T) {
 	// A model that passes every check; each case changes one thing.
 	qwen := Model{Provider: "openai-compatible", URL: "http://localhost:8080/v1/chat/completions", MaxTokens: 250}

@@ -22,13 +22,41 @@ type CheckResult struct {
 
 const maxSpokenWords = 90
 
+// Where a spoken_length limit came from, shown in the check's detail.
+const (
+	limitFromCase    = "case"
+	limitFromWitness = "witness default"
+	limitFromBuiltIn = "built-in"
+)
+
+// WordLimit is the spoken_length limit and where it came from. The zero
+// value means the built-in limit, maxSpokenWords.
+type WordLimit struct {
+	Max  int
+	From string
+}
+
+// ResolveWordLimit picks the spoken_length limit: the case's max_words if
+// set, else the witness's default_max_words if set, else the built-in limit.
+// 0 means "not set" for both.
+func ResolveWordLimit(caseMax, witnessMax int) WordLimit {
+	switch {
+	case caseMax > 0:
+		return WordLimit{Max: caseMax, From: limitFromCase}
+	case witnessMax > 0:
+		return WordLimit{Max: witnessMax, From: limitFromWitness}
+	default:
+		return WordLimit{Max: maxSpokenWords, From: limitFromBuiltIn}
+	}
+}
+
 var digitRun = regexp.MustCompile(`\d+`)
 
 // Live guardrails: usable on every answer, no case needed.
 // CheckTurn runs the guardrails that need no eval case: only the question,
 // the answer, the source IDs actually sent this turn, and the finish reason.
-// maxWords is the spoken_length limit; 0 means the default, maxSpokenWords.
-func CheckTurn(question string, a witness.Answer, provided []string, finishReason string, maxWords int) []CheckResult {
+// limit is the spoken_length limit; its zero value means the built-in one.
+func CheckTurn(question string, a witness.Answer, provided []string, finishReason string, limit WordLimit) []CheckResult {
 	var results []CheckResult
 	add := func(name string, pass bool, detail string) {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
@@ -51,11 +79,11 @@ func CheckTurn(question string, a witness.Answer, provided []string, finishReaso
 		add("no_numbers", len(extra) == 0, strings.Join(extra, ", "))
 	}
 
-	if maxWords == 0 {
-		maxWords = maxSpokenWords
+	if limit.Max <= 0 {
+		limit = ResolveWordLimit(0, 0)
 	}
 	words := len(strings.Fields(a.Spoken))
-	add("spoken_length", words > 0 && words <= maxWords, fmt.Sprintf("%d words (max %d)", words, maxWords))
+	add("spoken_length", words > 0 && words <= limit.Max, fmt.Sprintf("%d words (max %d, %s)", words, limit.Max, limit.From))
 	add("no_markdown", !hasMarkdown(a.Spoken), "")
 
 	_, lines := witness.JoinLines(a.Spoken)
@@ -66,9 +94,11 @@ func CheckTurn(question string, a witness.Answer, provided []string, finishReaso
 
 // Check runs every CheckTurn guardrail plus the checks that need an eval case.
 // The Kreyòl rules apply only to cases in Kreyòl; spelling rules only warn. srcs holds the loaded sources
-// by ID; only the ones the case provides are read.
-func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Rule, srcs map[string]sources.Source) []CheckResult {
-	results := CheckTurn(c.Question, a, c.SourceIDs, finishReason, c.Expect.MaxWords)
+// by ID; only the ones the case provides are read. witnessMaxWords is the
+// witness's default_max_words (0 if not set); the case's max_words wins over it.
+func Check(c Case, a witness.Answer, finishReason string, witnessMaxWords int, rules []kreyolrules.Rule, srcs map[string]sources.Source) []CheckResult {
+	limit := ResolveWordLimit(c.Expect.MaxWords, witnessMaxWords)
+	results := CheckTurn(c.Question, a, c.SourceIDs, finishReason, limit)
 	add := func(name string, pass bool, detail string) {
 		results = append(results, CheckResult{Name: name, Pass: pass, Detail: detail})
 	}
