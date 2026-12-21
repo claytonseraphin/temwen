@@ -36,4 +36,5 @@
 {"avoid": "rege", "prefer": ["renye"], "kind": "word", "auto_fix": true, "note": "Variant of renye."}
 {"avoid": "te lib li", "prefer": ["te libere l"], "kind": "word", "auto_fix": true, "note": "'was freed' — libere is the verb."}
 {"avoid": "rantre ak fransè yo", "prefer": ["rejwenn fransè yo"], "kind": "word", "auto_fix": true, "note": "Joining a side is rejwenn."}
-{"avoid": "rèyen", "prefer": ["renye"], "auto_fix": true,"note": "not a standard word in Haitian Creole"}
+{"avoid": "règne", "prefer": ["renye"], "auto_fix": true,"note": "not a standard word in Haitian Creole"}
+{"avoid": "abolí", "prefer": ["aboli"], "kind": "spelling", "auto_fix": true, "note": "Spelling."}
