@@ -40,3 +40,10 @@
 {"avoid": "abolí", "prefer": ["aboli"], "kind": "spelling", "auto_fix": true, "note": "Spelling."}
 {"avoid": "yon chèf rebèl yo", "prefer": ["youn nan chèf rebèl yo"], "kind": "grammar", "auto_fix": true, "note": "one of the rebel leaders."}
 {"avoid": "li te mande yo pou yo rejwenn l", "prefer": ["li te mande yo pou yo rejwenn li"], "kind": "grammar", "auto_fix": true, "note": "Avoid repeating the subject pronoun; Kreyòl prefers 'pou rejwenn li'."}
+{"avoid": "Napoleon Bonaparte", "prefer": ["Napoleyon Bonapat"], "kind": "word", "auto_fix": true, "note": "Kreyòl form of the name."}
+{"avoid": "Napoleon", "prefer": ["Napoleyon"], "kind": "word", "auto_fix": true, "note": "Kreyòl form of the name."}
+{"avoid": "posiblman", "prefer": ["posibleman"], "kind": "word", "auto_fix": true, "note": "Spelling/pronunciation."}
+{"avoid": "unisi", "prefer": ["ini"], "kind": "word", "auto_fix": true, "note": "unite = ini."}
+{"avoid": "uni", "prefer": ["ini"], "kind": "word", "auto_fix": true, "note": "unite = ini."}
+{"avoid": "di kle", "prefer": ["di klè"], "kind": "word", "auto_fix": true, "note": "klè = clearly; kle alone means key, so only the phrase is fixed."}
+{"avoid": "Atik 3 la", "prefer": ["Atik 3 a"], "kind": "grammar", "auto_fix": true, "note": "twa ends in a vowel, so the determiner is a."}
