@@ -18,7 +18,7 @@
 {"avoid": "figi ki pi fò", "prefer": ["figi ki pi enpòtan"], "auto_fix": true, "note": "fò means strong, not important."}
 {"avoid": "Angle", "prefer": ["Anglè"], "kind": "word", "auto_fix": true, "note": "Sounds different; Kreyòl is Anglè."}
 {"avoid": "Repiblik Fransè", "prefer": ["Lafrans", "fransè yo"], "note": "Word-for-word from République française; in Kreyòl, Lafrans (the country) or fransè yo (the people)."}
-{"avoid": "Bréda", "prefer": ["Breda"], "auto_fix": true, "note": "Spelling. Creole grammar does not have acute accent"}
+{"avoid": "Bréda", "prefer": ["Breda"], "kind": "spelling", "auto_fix": true, "note": "Spelling. Creole grammar does not have acute accent"}
 {"avoid": "rèyen", "prefer": ["renye"], "auto_fix": true,"note": "not a standard word in Haitian Creole"}
 {"avoid": "antreprann vanjans", "prefer": ["pran vanjans"], "note": "literal translation of 'undertook vengeance'"}
 {"avoid": "Konstitisyon 1801 la", "prefer": ["Konstitisyon 1801 an"], "note": "Year alone takes an."}
@@ -32,3 +32,7 @@
 {"avoid_regex": "\\bnan (1[0-9]{3})\\b", "prefer": ["an $1"], "display": "Write \"an 1801\", not \"nan 1801\"", "auto_fix": true, "note": "A year alone takes an, not nan."}
 {"avoid": "regne", "prefer": ["renye"], "auto_fix": true, "note": "Variant of renye (régner)."}
 {"avoid": "liberte", "prefer": ["libète"], "kind": "word", "auto_fix": true, "note": "French word, heard as French; Kreyòl is libète."}
+{"avoid": "vivi", "prefer": ["viv"], "kind": "word", "auto_fix": true, "note": "Not a Kreyòl word."}
+{"avoid": "rege", "prefer": ["renye"], "kind": "word", "auto_fix": true, "note": "Variant of renye."}
+{"avoid": "te lib li", "prefer": ["te libere l"], "kind": "word", "auto_fix": true, "note": "'was freed' — libere is the verb."}
+{"avoid": "rantre ak fransè yo", "prefer": ["rejwenn fransè yo"], "kind": "word", "auto_fix": true, "note": "Joining a side is rejwenn."}

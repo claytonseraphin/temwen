@@ -47,7 +47,7 @@ models:
     provider: anthropic
     model: claude-haiku-5-5
     api_key_env: ANTHROPIC_API_KEY
-    max_tokens: 1500
+    max_tokens: 4000
     timeout: 60s
     extra:
       thinking:
