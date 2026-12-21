@@ -75,3 +75,4 @@ witnesses:
     source_shelf: w2
     handoff_to: []
     voice: kreyol-voice-b
+    default_max_words: 110    # case max_words overrides this
