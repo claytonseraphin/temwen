@@ -13,6 +13,14 @@ import (
 	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
+// Rule kinds. A match of a spelling rule is a warning; the others fail the
+// kreyol_rules check.
+const (
+	KindSpelling = "spelling"
+	KindWord     = "word"
+	KindGrammar  = "grammar" // the default
+)
+
 // Rule says what to avoid and what to write instead, best choice first. Exactly
 // one of Avoid (a literal phrase) and AvoidRegex is set. Regex rules must come
 // from Load, which compiles them.
@@ -25,6 +33,8 @@ type Rule struct {
 	// Display is the prompt line of a regex rule, shown instead of the regex.
 	Display string `json:"display"`
 	Note    string `json:"note"`
+	// Kind is one of the Kind constants; Load sets KindGrammar when absent.
+	Kind string `json:"kind"`
 	// AutoFix marks a rule safe to apply to answers automatically: avoid is
 	// replaced with Prefer[0]. Absent means false.
 	AutoFix bool `json:"auto_fix"`
@@ -61,6 +71,14 @@ func Load(path string) ([]Rule, error) {
 		var r Rule
 		if err := jsonl.Decode(line, &r); err != nil {
 			return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
+		}
+
+		switch r.Kind {
+		case "":
+			r.Kind = KindGrammar
+		case KindSpelling, KindWord, KindGrammar:
+		default:
+			return nil, fmt.Errorf("%s line %d: unknown kind %q, want spelling, word or grammar", path, lineNumber, r.Kind)
 		}
 
 		field, value := "avoid", r.Avoid

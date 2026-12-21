@@ -20,15 +20,15 @@ func writeRules(t *testing.T, content string) string {
 func TestLoad(t *testing.T) {
 	path := writeRules(t, `{"avoid": "nòt esklav", "prefer": ["fèt esklav"], "note": "garbled"}
 
-{"avoid": "gouvènen", "prefer": ["gouvène", "gouvènè"], "auto_fix": true}
+{"avoid": "gouvènen", "prefer": ["gouvène", "gouvènè"], "auto_fix": true, "kind": "spelling"}
 `)
 	got, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load returned an error: %v", err)
 	}
 	want := []Rule{
-		{Avoid: "nòt esklav", Prefer: []string{"fèt esklav"}, Note: "garbled"},
-		{Avoid: "gouvènen", Prefer: []string{"gouvène", "gouvènè"}, AutoFix: true},
+		{Avoid: "nòt esklav", Prefer: []string{"fèt esklav"}, Note: "garbled", Kind: KindGrammar},
+		{Avoid: "gouvènen", Prefer: []string{"gouvène", "gouvènè"}, AutoFix: true, Kind: KindSpelling},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, want %+v", got, want)
@@ -48,6 +48,7 @@ func TestLoadErrors(t *testing.T) {
 		{"unknown field", valid + `{"avoid": "a", "prefer": ["b"], "notes": "c"}`, `line 2: json: unknown field "notes"`},
 		{"missing avoid", valid + `{"prefer": ["b"]}`, "line 2: avoid and prefer are required"},
 		{"missing prefer", valid + `{"avoid": "a"}`, "line 2: avoid and prefer are required"},
+		{"unknown kind", valid + `{"avoid": "a", "prefer": ["b"], "kind": "typo"}`, `line 2: unknown kind "typo"`},
 		{"empty prefer list", valid + `{"avoid": "a", "prefer": []}`, "line 2: avoid and prefer are required"},
 		{"empty phrase in prefer", valid + `{"avoid": "a", "prefer": ["b", " "]}`, "line 2: prefer has an empty phrase"},
 		{"duplicate, counting the blank line", valid + "\n" + valid, `line 3: duplicate avoid: "Angle"`},

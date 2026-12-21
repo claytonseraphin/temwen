@@ -16,7 +16,7 @@
 {"avoid": "ensijan", "prefer": ["rebèl"], "auto_fix": true,"note": "rebèl is the common Kreyòl word."}
 {"avoid": "ensije", "prefer": ["rebèl"], "note": "Same as ensijan."}
 {"avoid": "figi ki pi fò", "prefer": ["figi ki pi enpòtan"], "auto_fix": true, "note": "fò means strong, not important."}
-{"avoid": "Angle", "prefer": ["Anglè"], "auto_fix": true,"note": "Spelling."}
+{"avoid": "Angle", "prefer": ["Anglè"], "kind": "word", "auto_fix": true, "note": "Sounds different; Kreyòl is Anglè."}
 {"avoid": "Repiblik Fransè", "prefer": ["Lafrans", "fransè yo"], "note": "Word-for-word from République française; in Kreyòl, Lafrans (the country) or fransè yo (the people)."}
 {"avoid": "Bréda", "prefer": ["Breda"], "auto_fix": true, "note": "Spelling. Creole grammar does not have acute accent"}
 {"avoid": "rèyen", "prefer": ["renye"], "auto_fix": true,"note": "not a standard word in Haitian Creole"}
@@ -24,11 +24,11 @@
 {"avoid": "Konstitisyon 1801 la", "prefer": ["Konstitisyon 1801 an"], "note": "Year alone takes an."}
 {"avoid": "li te depòte", "prefer": ["yo te depòte l"], "note": "Kreyòl has no passive; the subject is the people who deported him."}
 {"avoid": "epi li te pran vanjans pou ras li a.", "prefer": ["epi li te pran vanjans pou ras li."], "note": "Kreyòl does not use the definite article 'a' in this context."}
-{"avoid": "franse", "prefer": ["fransè"], "auto_fix": true, "note": "Spelling."}
+{"avoid": "franse", "prefer": ["fransè"], "kind": "word", "auto_fix": true, "note": "Sounds different; Kreyòl is fransè."}
 {"avoid": "jwiyè", "prefer": ["jiyè"], "note": "Spelling."}
 {"avoid": "plasyon", "prefer": ["plantasyon"], "auto_fix": true, "note": "Spelling."}
 {"avoid": "join", "prefer": ["rejwenn"], "auto_fix": true, "note": "Spelling."}
 {"avoid": "jwiyen", "prefer": ["jwen"], "auto_fix": true, "note": "Spelling."}
 {"avoid_regex": "\\bnan (1[0-9]{3})\\b", "prefer": ["an $1"], "display": "Write \"an 1801\", not \"nan 1801\"", "auto_fix": true, "note": "A year alone takes an, not nan."}
 {"avoid": "regne", "prefer": ["renye"], "auto_fix": true, "note": "Variant of renye (régner)."}
-{"avoid": "liberte", "prefer": ["libète"], "auto_fix": true, "note": "French spelling; Kreyòl is libète."}
+{"avoid": "liberte", "prefer": ["libète"], "kind": "word", "auto_fix": true, "note": "French word, heard as French; Kreyòl is libète."}

@@ -10,8 +10,9 @@ import (
 
 func TestSummary(t *testing.T) {
 	type run struct {
-		caseID string
-		failed []string
+		caseID   string
+		failed   []string
+		warnings []string
 	}
 
 	tests := []struct {
@@ -28,7 +29,7 @@ func TestSummary(t *testing.T) {
 		},
 		{
 			name: "all pass",
-			runs: []run{{"w1-0001", nil}, {"w1-0001", nil}},
+			runs: []run{{"w1-0001", nil, nil}, {"w1-0001", nil, nil}},
 			want: "w1-0001  2/2\n" +
 				"overall: 2/2 case runs passed (100.0%)\n",
 			wantFails: false,
@@ -36,13 +37,13 @@ func TestSummary(t *testing.T) {
 		{
 			name: "fails sorted by count, then name; cases in first-seen order",
 			runs: []run{
-				{"w1-0002", nil},
-				{"w1-0001", []string{"kreyol_rules", "includes:1794"}},
-				{"w1-0001", []string{"includes:1794"}},
-				{"w1-0001", []string{"includes:1794"}},
-				{"w1-0001", nil},
-				{"w1-0001", nil},
-				{"w1-0002", []string{"spoken_length", "error"}},
+				{"w1-0002", nil, nil},
+				{"w1-0001", []string{"kreyol_rules", "includes:1794"}, nil},
+				{"w1-0001", []string{"includes:1794"}, nil},
+				{"w1-0001", []string{"includes:1794"}, nil},
+				{"w1-0001", nil, nil},
+				{"w1-0001", nil, nil},
+				{"w1-0002", []string{"spoken_length", "error"}, nil},
 			},
 			want: "w1-0002  1/2  (fails: error x1, spoken_length x1)\n" +
 				"w1-0001  2/5  (fails: includes:1794 x3, kreyol_rules x1)\n" +
@@ -50,8 +51,27 @@ func TestSummary(t *testing.T) {
 			wantFails: true,
 		},
 		{
+			name: "warnings are counted apart and do not fail",
+			runs: []run{
+				{"w1-0001", nil, []string{"spelling: Bréda", "spelling: franse"}},
+				{"w1-0001", nil, []string{"spelling: franse"}},
+			},
+			want: "w1-0001  2/2  (warnings: spelling: franse x2, spelling: Bréda x1)\n" +
+				"overall: 2/2 case runs passed (100.0%)\n" +
+				"warnings: 3\n",
+			wantFails: false,
+		},
+		{
+			name: "fails and warnings together",
+			runs: []run{{"w1-0001", []string{"kreyol_rules"}, []string{"spelling: Bréda"}}},
+			want: "w1-0001  0/1  (fails: kreyol_rules x1)  (warnings: spelling: Bréda x1)\n" +
+				"overall: 0/1 case runs passed (0.0%)\n" +
+				"warnings: 1\n",
+			wantFails: true,
+		},
+		{
 			name: "case IDs of different lengths are aligned",
-			runs: []run{{"w1-1", nil}, {"w1-0001", []string{"error"}}},
+			runs: []run{{"w1-1", nil, nil}, {"w1-0001", []string{"error"}, nil}},
 			want: "w1-1     1/1\n" +
 				"w1-0001  0/1  (fails: error x1)\n" +
 				"overall: 1/2 case runs passed (50.0%)\n",
@@ -63,7 +83,7 @@ func TestSummary(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var s summary
 			for _, r := range tt.runs {
-				s.add(r.caseID, r.failed)
+				s.add(r.caseID, r.failed, r.warnings)
 			}
 			var out strings.Builder
 			if err := s.write(&out); err != nil {
@@ -74,6 +94,32 @@ func TestSummary(t *testing.T) {
 			}
 			if got := s.anyFailed(); got != tt.wantFails {
 				t.Errorf("anyFailed() = %v, want %v", got, tt.wantFails)
+			}
+		})
+	}
+}
+
+func TestProblemLines(t *testing.T) {
+	const warning = "spelling: Bréda"
+	tests := []struct {
+		name         string
+		result       evals.CheckResult
+		want         string
+		wantFailed   int
+		wantWarnings int
+	}{
+		{"pass", evals.CheckResult{Name: "kreyol_rules", Pass: true}, "", 0, 0},
+		{"warning only", evals.CheckResult{Name: "kreyol_rules", Pass: true, Warnings: []string{warning}}, "  ! spelling: Bréda\n", 0, 1},
+		{"failure and warning", evals.CheckResult{Name: "kreyol_rules", Detail: "ensijan", Warnings: []string{warning}}, "  x kreyol_rules  ensijan\n  ! spelling: Bréda\n", 1, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			results := []evals.CheckResult{tt.result}
+			if got := problemLines(results); got != tt.want {
+				t.Errorf("problemLines() = %q, want %q", got, tt.want)
+			}
+			if f, w := len(failedChecks(results)), len(checkWarnings(results)); f != tt.wantFailed || w != tt.wantWarnings {
+				t.Errorf("got %d failed, %d warnings; want %d, %d", f, w, tt.wantFailed, tt.wantWarnings)
 			}
 		})
 	}

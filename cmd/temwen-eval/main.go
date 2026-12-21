@@ -84,7 +84,8 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 		b.witness.ID, b.model.ID, b.witness.PromptVersion, runLog.Path())
 
 	// failed counts FAIL verdicts; errored counts cases with no answer to check.
-	passed, failed, errored := 0, 0, 0
+	// warned counts warnings, which never change a verdict.
+	passed, failed, errored, warned := 0, 0, 0, 0
 
 	for _, c := range b.cases {
 		if c.Witness != b.witness.ID {
@@ -125,7 +126,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 		if err != nil {
 			fmt.Printf("ERROR: %v\n\n", err)
 			errored++
-			sum.add(c.CaseID, []string{errorCheck})
+			sum.add(c.CaseID, []string{errorCheck}, nil)
 			record.Error = err.Error()
 			if err := runLog.Write(record); err != nil {
 				return fmt.Errorf("save run: %w", err)
@@ -154,14 +155,9 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 		}
 
 		fails := failedChecks(results)
-		sum.add(c.CaseID, fails)
-
-		var failures strings.Builder
-		for _, r := range results {
-			if !r.Pass {
-				fmt.Fprintf(&failures, "  x %s  %s\n", r.Name, r.Detail)
-			}
-		}
+		warnings := checkWarnings(results)
+		warned += len(warnings)
+		sum.add(c.CaseID, fails, warnings)
 
 		verdict := "PASS"
 		if len(fails) == 0 {
@@ -187,7 +183,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			joinOrNone(c.Expect.ExpectedSources),
 			a.Spoken,
 			autofixLine,
-			failures.String(),
+			problemLines(results),
 			verdict,
 			usage,
 		)
@@ -197,7 +193,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 		return fmt.Errorf("save run: %w", err)
 	}
 
-	fmt.Printf("%d passed / %d failed / %d errors\n", passed, failed, errored)
+	fmt.Printf("%d passed / %d failed / %d errors / %d warnings\n", passed, failed, errored, warned)
 	return nil
 }
 

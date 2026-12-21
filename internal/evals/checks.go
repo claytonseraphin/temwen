@@ -16,6 +16,8 @@ type CheckResult struct {
 	Name   string `json:"name"`
 	Pass   bool   `json:"pass"`
 	Detail string `json:"detail"`
+	// Warnings are problems worth reporting that do not fail the check.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 const maxSpokenWords = 90
@@ -63,7 +65,7 @@ func CheckTurn(question string, a witness.Answer, provided []string, finishReaso
 }
 
 // Check runs every CheckTurn guardrail plus the checks that need an eval case.
-// The Kreyòl rules apply only to cases in Kreyòl. srcs holds the loaded sources
+// The Kreyòl rules apply only to cases in Kreyòl; spelling rules only warn. srcs holds the loaded sources
 // by ID; only the ones the case provides are read.
 func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Rule, srcs map[string]sources.Source) []CheckResult {
 	results := CheckTurn(c.Question, a, c.SourceIDs, finishReason, c.Expect.MaxWords)
@@ -78,14 +80,26 @@ func Check(c Case, a witness.Answer, finishReason string, rules []kreyolrules.Ru
 		// Lines are joined first, as the auto-fix does, so a phrase split over
 		// two lines is flagged whenever it is fixed.
 		spoken, _ := witness.JoinLines(a.Spoken)
-		var found []string
+		var found, warnings []string
 		for _, r := range rules {
+			matches := r.FindRegex(spoken)
 			if containsPhrase(spoken, r.Avoid) {
-				found = append(found, r.Avoid)
+				matches = append(matches, r.Avoid)
 			}
-			found = append(found, r.FindRegex(spoken)...)
+			if r.Kind != kreyolrules.KindSpelling {
+				found = append(found, matches...)
+				continue
+			}
+			for _, m := range matches {
+				warnings = append(warnings, r.Kind+": "+m)
+			}
 		}
-		add("kreyol_rules", len(found) == 0, strings.Join(found, ", "))
+		results = append(results, CheckResult{
+			Name:     "kreyol_rules",
+			Pass:     len(found) == 0,
+			Detail:   strings.Join(found, ", "),
+			Warnings: warnings,
+		})
 	}
 
 	for _, s := range c.Expect.MustInclude {
