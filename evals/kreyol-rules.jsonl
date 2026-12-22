@@ -54,3 +54,4 @@
 {"avoid": "nom", "prefer": ["non"], "kind": "word", "note": "Kreyòl phrasing for 'name'."}
 {"avoid": "kolonn lan", "prefer": ["koloni an"], "kind": "word", "auto_fix": true, "note": "kolonn = column; the colony is koloni."}
 {"avoid": "nom li", "prefer": ["non li"], "kind": "word", "auto_fix": true, "note": "French nom; Kreyòl non."}
+{"avoid": "frè yo ak zanmi yo", "prefer": ["frè ak zanmi li yo"], "kind": "grammar", "auto_fix": true}

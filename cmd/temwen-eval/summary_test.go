@@ -1,11 +1,13 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/claytonseraphin/temwen/internal/evals"
+	"github.com/claytonseraphin/temwen/internal/judge"
 )
 
 func TestSummary(t *testing.T) {
@@ -157,5 +159,60 @@ func TestRunFileName(t *testing.T) {
 				t.Errorf("runFileName() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSummaryJudge(t *testing.T) {
+	verdicts := func(failed ...string) judge.Record {
+		var r judge.Record
+		for _, name := range judge.Criteria() {
+			v := judge.Pass
+			if slices.Contains(failed, name) {
+				v = judge.Fail
+			}
+			r.Criteria = append(r.Criteria, judge.Criterion{Name: name, Verdict: v, Reason: "r"})
+		}
+		return r
+	}
+
+	var s summary
+	// w1-0001: judged twice, clean both times; its checks fail once.
+	s.add("w1-0001", nil, nil)
+	s.addJudge("w1-0001", verdicts())
+	s.add("w1-0001", []string{"kreyol_rules"}, nil)
+	s.addJudge("w1-0001", verdicts())
+	// w1-0007: routed, so never judged; it must not appear in the judge section.
+	s.add("w1-0007", nil, nil)
+	// w1-0005: two failed criteria, then a judge error, then a fail again.
+	s.add("w1-0005", nil, nil)
+	s.addJudge("w1-0005", verdicts(judge.Faithfulness, judge.Tone))
+	s.add("w1-0005", nil, nil)
+	s.addJudge("w1-0005", judge.Record{Error: "parse judge reply: missing \"tone\""})
+	s.add("w1-0005", nil, nil)
+	s.addJudge("w1-0005", verdicts(judge.Faithfulness))
+
+	want := "w1-0001  1/2  (fails: kreyol_rules x1)\n" +
+		"w1-0007  1/1\n" +
+		"w1-0005  3/3\n" +
+		"overall: 5/6 case runs passed (83.3%)\n" +
+		"judge (advisory):\n" +
+		"w1-0001  2/2 clean\n" +
+		"w1-0005  0/3 clean  (faithfulness x2, error x1, tone x1)\n" +
+		"judge: 2/5 judged case runs clean (40.0%)\n"
+
+	var out strings.Builder
+	if err := s.write(&out); err != nil {
+		t.Fatalf("write returned an error: %v", err)
+	}
+	if out.String() != want {
+		t.Errorf("summary =\n%s\nwant\n%s", out.String(), want)
+	}
+
+	// The judge never changes the exit status: only w1-0001's check fails.
+	var judgeOnly summary
+	judgeOnly.add("w1-0005", nil, nil)
+	judgeOnly.addJudge("w1-0005", verdicts(judge.Faithfulness))
+	if judgeOnly.anyFailed() {
+		t.Error("anyFailed() = true for a judge failure alone, want false")
 	}
 }

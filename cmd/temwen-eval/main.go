@@ -21,6 +21,12 @@ import (
 	"github.com/claytonseraphin/temwen/internal/witness"
 )
 
+// Data files, relative to the repo root the runner is started from.
+const (
+	casesPath   = "evals/cases.jsonl"
+	sourcesPath = "data/sources/sources-w1.jsonl"
+)
+
 func joinOrNone(items []string) string {
 	if len(items) == 0 {
 		return "none"
@@ -92,6 +98,8 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 	// failed counts FAIL verdicts; errored counts cases with no answer to check.
 	// warned counts warnings, which never change a verdict.
 	passed, failed, errored, warned := 0, 0, 0, 0
+	// The judge's counts, apart: clean = no failed criterion and no error.
+	judgeClean, judgeFlagged, judgeErrors := 0, 0, 0
 
 	for _, c := range b.cases {
 		if c.Witness != b.witness.ID {
@@ -168,6 +176,16 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			rec := b.judge.Grade(ctx, in)
 			record.Judge = &rec
 			judgeReport = judgeLines(rec)
+
+			sum.addJudge(c.CaseID, rec)
+			switch {
+			case rec.Error != "":
+				judgeErrors++
+			case len(rec.Failed()) > 0:
+				judgeFlagged++
+			default:
+				judgeClean++
+			}
 		}
 
 		if err := runLog.Write(record); err != nil {
@@ -215,6 +233,9 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 	}
 
 	fmt.Printf("%d passed / %d failed / %d errors / %d warnings\n", passed, failed, errored, warned)
+	if b.judge != nil {
+		fmt.Printf("judge (advisory): %d clean / %d flagged / %d errors\n", judgeClean, judgeFlagged, judgeErrors)
+	}
 	return nil
 }
 
@@ -222,11 +243,22 @@ func main() {
 	showPrompt := flag.Bool("print-prompt", false, "print the rendered system prompt and its version, then exit")
 	modelID := flag.String("model", "", "model ID from the registry (default: its default_model)")
 	runs := flag.Int("runs", 1, "run the whole case set this many times, one run file each")
+	calibrateJudge := flag.Bool("calibrate-judge", false, "grade the saved answers in "+calibrationPath+" with the judge and compare with the owner's verdicts; no witness calls")
+	judgeRepeat := flag.Int("judge-repeat", 1, "with -calibrate-judge, grade each saved answer this many times")
 	useJudge := flag.Bool("judge", false, "grade each answer with the registry's judge_model (one extra model call per case); with -print-prompt, print the judge prompt")
 	flag.Parse()
 
 	if *runs < 1 {
 		log.Fatalf("-runs must be at least 1, got %d", *runs)
+	}
+	if *judgeRepeat < 1 {
+		log.Fatalf("-judge-repeat must be at least 1, got %d", *judgeRepeat)
+	}
+	if *judgeRepeat != 1 && !*calibrateJudge {
+		log.Fatal("-judge-repeat only applies to -calibrate-judge")
+	}
+	if *calibrateJudge && (*modelID != "" || *runs != 1 || *showPrompt) {
+		log.Fatal("-calibrate-judge makes no witness calls: drop -model, -runs and -print-prompt")
 	}
 
 	ctx := context.Background()
@@ -255,6 +287,18 @@ func main() {
 		return
 	}
 
+	// Before the witness client: calibration needs only the judge.
+	if *calibrateJudge {
+		agreed, err := calibrate(ctx, reg, selected, *judgeRepeat)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if !agreed {
+			os.Exit(1)
+		}
+		return
+	}
+
 	model, err := selectModel(reg, *modelID)
 	if err != nil {
 		log.Fatal(err)
@@ -277,12 +321,12 @@ func main() {
 		}
 	}
 
-	sources, err := sources.LoadSources("data/sources/sources-w1.jsonl")
+	sources, err := sources.LoadSources(sourcesPath)
 	if err != nil {
 		log.Fatalf("load witness sources: %v", err)
 	}
 
-	cases, err := evals.LoadCases("evals/cases.jsonl")
+	cases, err := evals.LoadCases(casesPath)
 	if err != nil {
 		log.Fatalf("load eval cases: %v", err)
 	}

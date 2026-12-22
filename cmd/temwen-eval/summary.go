@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/claytonseraphin/temwen/internal/evals"
+	"github.com/claytonseraphin/temwen/internal/judge"
 )
 
 // errorCheck is the failure name recorded when the model call itself failed.
@@ -21,6 +22,11 @@ type caseTally struct {
 	passes int
 	fails  map[string]int // failed check name → number of runs it failed in
 	warns  map[string]int // warning → number of runs it appeared in
+
+	// The judge's results, apart from the checks: they never decide a pass.
+	judged     int            // runs the judge graded (or tried to)
+	judgeClean int            // judged runs with no failed criterion and no error
+	judgeFails map[string]int // failed criterion, or "error" → number of runs
 }
 
 // summary collects per-case results over several runs. The zero value is ready
@@ -33,15 +39,7 @@ type summary struct {
 // add records one run of one case. An empty failed list is a pass, whatever the
 // warnings.
 func (s *summary) add(caseID string, failed, warnings []string) {
-	if s.cases == nil {
-		s.cases = map[string]*caseTally{}
-	}
-	t, ok := s.cases[caseID]
-	if !ok {
-		t = &caseTally{fails: map[string]int{}, warns: map[string]int{}}
-		s.cases[caseID] = t
-		s.order = append(s.order, caseID)
-	}
+	t := s.tally(caseID)
 	t.runs++
 	for _, w := range warnings {
 		t.warns[w]++
@@ -55,7 +53,41 @@ func (s *summary) add(caseID string, failed, warnings []string) {
 	}
 }
 
-// anyFailed reports whether any case failed or errored in any run.
+// addJudge records the judge's grading of one run of one case. Call it only
+// for judged runs; add must be called for the same run too.
+func (s *summary) addJudge(caseID string, rec judge.Record) {
+	t := s.tally(caseID)
+	t.judged++
+	if rec.Error != "" {
+		t.judgeFails[errorCheck]++
+		return
+	}
+	failed := rec.Failed()
+	if len(failed) == 0 {
+		t.judgeClean++
+		return
+	}
+	for _, c := range failed {
+		t.judgeFails[c.Name]++
+	}
+}
+
+// tally returns the tally of caseID, creating it the first time.
+func (s *summary) tally(caseID string) *caseTally {
+	if s.cases == nil {
+		s.cases = map[string]*caseTally{}
+	}
+	t, ok := s.cases[caseID]
+	if !ok {
+		t = &caseTally{fails: map[string]int{}, warns: map[string]int{}, judgeFails: map[string]int{}}
+		s.cases[caseID] = t
+		s.order = append(s.order, caseID)
+	}
+	return t
+}
+
+// anyFailed reports whether any case failed or errored in any run. The judge's
+// results don't count: they are advisory.
 func (s *summary) anyFailed() bool {
 	for _, t := range s.cases {
 		if t.passes < t.runs {
@@ -72,8 +104,14 @@ func (s *summary) anyFailed() bool {
 //	overall: 7/10 case runs passed (70.0%)
 //	warnings: 2
 //
-// Fails and warnings are listed most frequent first, then by name. The last
-// line is left out when there are no warnings.
+//	judge (advisory):
+//	w1-0001  2/2 clean
+//	w1-0004  0/2 clean  (faithfulness x2, error x1)
+//	judge: 2/4 judged case runs clean (50.0%)
+//
+// Fails and warnings are listed most frequent first, then by name. The
+// warnings line is left out when there are none, and the judge section when no
+// run was judged; cases never judged (routed) are left out of it.
 func (s *summary) write(out io.Writer) error {
 	width := 0
 	for _, id := range s.order {
@@ -108,11 +146,38 @@ func (s *summary) write(out io.Writer) error {
 	if warnings > 0 {
 		fmt.Fprintf(&b, "warnings: %d\n", warnings)
 	}
+	s.writeJudge(&b, width)
 
 	if _, err := io.WriteString(out, b.String()); err != nil {
 		return fmt.Errorf("print summary: %w", err)
 	}
 	return nil
+}
+
+// writeJudge adds the judge section to b, if any run was judged.
+func (s *summary) writeJudge(b *strings.Builder, width int) {
+	judged, clean := 0, 0
+	for _, t := range s.cases {
+		judged += t.judged
+		clean += t.judgeClean
+	}
+	if judged == 0 {
+		return
+	}
+
+	b.WriteString("judge (advisory):\n")
+	for _, id := range s.order {
+		t := s.cases[id]
+		if t.judged == 0 {
+			continue
+		}
+		fmt.Fprintf(b, "%-*s  %d/%d clean", width, id, t.judgeClean, t.judged)
+		if len(t.judgeFails) > 0 {
+			fmt.Fprintf(b, "  (%s)", countList(t.judgeFails))
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(b, "judge: %d/%d judged case runs clean (%.1f%%)\n", clean, judged, 100*float64(clean)/float64(judged))
 }
 
 // countList formats counts as "a x3, b x1", most frequent first, then by name.
