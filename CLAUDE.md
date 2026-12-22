@@ -24,6 +24,8 @@ Current phase: **Phase 1 — Witnesses 1 and 2, text only.** Voice, retrieval (P
 go test ./...                                  # all tests
 go test ./internal/evals/ -run TestCheck -v    # one package / one test (use -count=1 to bypass cache)
 go run ./cmd/temwen-eval                       # run the eval cases (from the repo root)
+go run ./cmd/temwen-eval -model claude-haiku-think   # run with another registry model instead of default_model
+go run ./cmd/temwen-eval -print-prompt         # show exactly what the model receives as its system prompt (no API key, no model call)
 gofmt -w .                                     # format
 ```
 
@@ -41,33 +43,36 @@ The Anthropic model needs `ANTHROPIC_API_KEY` exported in the shell. Never print
 cmd/temwen-eval/       eval runner (package main): load → loop over cases → chat → parse → check → report
 internal/config/       registry loader (registry.yaml → Registry: witnesses, models, glossary)
 internal/glossary/     glossary Entry, Load, Render (Kreyòl terms rendered into prompts)
+internal/kreyolrules/  Rule, Load, Render, ApplyAutoFix (phrases or regexes to avoid: rendered into prompts, checked, auto-fixed)
 internal/llm/          ChatModel interface + OpenAIClient + AnthropicClient, New(model) picks by provider
 internal/sources/      Source struct, Load → map[id]Source
-internal/witness/      Answer, ParseAnswer (spoken text + SOURCES: + HANDOFF: lines)
-internal/evals/        Case/Expect, LoadCases, CheckTurn (no case needed) and Check (case checks)
+internal/witness/      Answer, ParseAnswer (spoken text + SOURCES: + HANDOFF: lines), JoinLines
+internal/evals/        Case/Expect, LoadCases, CheckTurn (no case needed) and Check (case checks); months.go = month names, owner-reviewed
 config/registry.yaml   witnesses, models, default_model, glossary path
-prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}}
+prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}} and {{kreyol_rules}}
 data/glossary.jsonl    shared Kreyòl glossary
 data/sources/          source texts, one JSONL file per witness shelf
 evals/                 cases.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gitignored)
 docs/                  design docs, status, diagrams
 ```
 
-Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`; `config` → `glossary`. No package imports `cmd`, and `witness` knows nothing about `evals`.
+Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `kreyolrules`, `sources`; `config` → `glossary`, `kreyolrules`. No package imports `cmd`, and `witness` knows nothing about `evals`.
 
 ---
 
 ## Architecture
 
-**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt and glossary paths **relative to the registry file**, loads and renders the glossary once, replaces `{{glossary}}` in each prompt (error if the placeholder is used with no glossary), then computes `PromptVersion` as `<prompt file name>@<first 12 hash characters>` (e.g. `witness-1@cc2fd71b9ef0`), hashing the **rendered** prompt. Then `validate` (handoff targets exist, no self-handoff) and `validateModels`.
+**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt, glossary and Kreyòl rules paths **relative to the registry file**, loads and renders the glossary and the rules once, replaces `{{glossary}}` and `{{kreyol_rules}}` in each prompt (error if a placeholder is used with no file configured), then computes `PromptVersion` as `<prompt file name>@<first 12 hash characters>` (e.g. `witness-1@cc2fd71b9ef0`), hashing the **rendered** prompt. Then `validate` (handoff targets exist, no self-handoff, `default_max_words` > 0 when set) and `validateModels`.
+
+**Witness `default_max_words`** (optional int in `registry.yaml`): the witness's `spoken_length` limit when a case sets no `max_words`. A `*int`, so an explicit `0` is a load error, not "unset"; `Witness.MaxWords()` returns 0 when unset.
 
 **Era dates:** a witness's `era.end` is exclusive: the era covers dates from `start` up to, but not including, `end`, so one era's `end` can equal the next era's `start`.
 
-**Per case:** `userMessage(case, sources)` builds the user message (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason)` → report.
+**Per case:** `userMessage(case, sources)` builds the user message: `LANGUAGE: <case lang>` + sources (`SOURCES: (none provided)` or one `<source id=…>` block per `source_ids` entry, in order; unknown IDs are errors) + `QUESTION:`. Messages are `[system: witness.PromptText, user: userMessage]`, built fresh per case. `client.Chat` → `witness.ParseAnswer(reply.Content)` → `evals.Check(case, answer, reply.FinishReason, reg.Rules, sources)` → `autofix` → report. Checks judge the raw answer, never the fixed one. `autofix` joins lines into one paragraph (every language, logged as `line breaks→paragraph`), then applies the `auto_fix` Kreyòl rules (`ht` only); the result is saved as `spoken_fixed` and `autofix_applied`.
 
 **Checks are two layers:**
-- `CheckTurn(question, answer, providedSourceIDs, finishReason)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent; numbers repeated from the question are allowed), `spoken_length` (≤ 90 words), `no_markdown`.
-- `Check(case, answer, finishReason)` = `CheckTurn` + `includes:*`, `excludes:*`, `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
+- `CheckTurn(question, answer, providedSourceIDs, finishReason, limit)` — needs no case; reusable as live guardrails later: `finished`, `has_sources_line`, `citations_fabricated` (cited but not provided), `no_numbers` (when no sources were sent; numbers repeated from the question are allowed), `spoken_length` (≤ `limit.Max`; `limit` is a `WordLimit{Max, From}`, zero value = built-in 90; the detail names the limit and its origin, e.g. `134 words (max 110, witness default)`), `no_markdown`, `no_line_breaks` (spoken text is one paragraph).
+- `Check(case, answer, finishReason, witnessMaxWords, rules, sources)` = `CheckTurn` (limit from `ResolveWordLimit`: case `max_words` → witness `default_max_words` → built-in 90; 0 = not set) + `kreyol_rules` (`ht` cases only: no `avoid` phrase or `avoid_regex` match in the spoken text, lines joined first; matches of `kind: spelling` rules are only warnings: reported as `! spelling: …` and counted apart, they never fail the case), `language` (marker-word count vs. the case's `lang`; ties and answers under 5 words pass), `dates_supported` (skipped without sources: a month directly followed by a 4-digit year must match a month+year pair in the provided sources; a month alone must appear in them with any year. Source pairs come from `YYYY-MM-DD` dates, from the year directly after a month in the text ("April 1803"), or else from the year opening its chronology entry, `<year>:` or `<year>s:` ("1802: … arrested in June" = June 1802). It checks that the date exists, not that it goes with the right event), `includes:*`, `excludes:*` (whole words or phrases, case-insensitive), `citations_overlisted` (provided but neither expected nor allowed), `citations_missing`, `handoff`.
 - Base checks on what was **provided** (ground truth), never only on what the model **cited** (a claim).
 
 ---
@@ -77,9 +82,10 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`; `conf
 - `openai-compatible` (mlx_lm.server, Ollama, LM Studio): requires `url`. `model` may be empty — then it is omitted and the server uses its loaded model.
 - `anthropic`: requires `model` and `api_key_env` (the **name** of the env var); `url` defaults to the Messages API. The key is read in `NewAnthropicClient`, not at load time. System messages go in the top-level `system` field; only `text` content blocks are read; `end_turn`/`stop_sequence` → `stop`, `max_tokens` → `length`.
 - `extra` is merged into the request body as-is for model-specific options.
-- **Thinking must be off for witness turns**, or it consumes `max_tokens` and returns no answer:
+- **Thinking stays disabled for witness turns by default**: it counts toward `max_tokens` and can leave no room for the answer:
   - Qwen: `extra: {chat_template_kwargs: {enable_thinking: false}}`
   - Haiku 5.5: `extra: {thinking: {type: disabled}}`, and **no `temperature`** (rejected for this model).
+- `claude-haiku-think` (adaptive thinking) is an experiment for person questions, not the default; see its runs in `evals/runs/`. Haiku 5.5 rejects `budget_tokens`: use `extra: {thinking: {type: adaptive}, output_config: {effort: low}}`.
 - Haiku 5.5 is the main development model. Qwen 9B stays in the evals as a future fine-tuning target; its Kreyòl and speed limits are model limits.
 
 ---
@@ -88,9 +94,10 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`; `conf
 
 All data files are **JSONL: one complete JSON object per line**, no trailing commas, no multi-line records. Loaders skip blank lines, report errors as `<path> line <n>: …`, require key fields and reject duplicate IDs.
 
-- `evals/cases.jsonl` — the test: `case_id`, `witness`, `lang`, `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`}.
+- `evals/cases.jsonl` — the test: `case_id`, `witness`, `lang` (`ht`, `fr` or `en`), `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`, `max_words` (optional, overrides the witness's `default_max_words` and the built-in 90-word `spoken_length` limit; must not be negative)}.
 - `evals/reviews.jsonl` — what happened: `case_id`, `reviewed_at`, `model`, `prompt_version`, `model_answer`, `corrected_answer`, `issues` (tags), `notes`. Append-only.
-- `evals/kreyol-rules.jsonl` — `avoid` (a specific phrase), `prefer` (list), `note`. Rules are narrow phrases, never grammar generalizations ("sou Dèlma" is correct Kreyòl).
+- `evals/kreyol-rules.jsonl` — exactly one of `avoid` (a specific phrase) or `avoid_regex` (Go regexp, matched ignoring case, whole words only); `prefer` (list, best first), `auto_fix` (optional: replace with `prefer[0]`), `kind` (optional: `spelling` only warns, `word` and `grammar` fail the check; default `grammar`), `note`. Regex rules also require `display`, the line shown in the prompt instead of the regex, and `prefer[0]` may use groups (`an $1`; write `${1}` before a letter or digit). In JSON, double the backslashes: `"\\bnan (1[0-9]{3})\\b"`. Rules are narrow phrases, never grammar generalizations ("sou Dèlma" is correct Kreyòl).
+- `internal/evals/months.go` — month names (Kreyòl, French, English, known misspellings) for `dates_supported`. Don't add variants without asking the owner. Names that are also common words (`me`, `mas`, `out`, `may`, `march`) count only right before a 4-digit year or right after "mwa".
 - `data/glossary.jsonl` — `kreyol`, `french`, `english` (optional), `type` (person/place/term), `aliases`.
 - `data/sources/*.jsonl` — `id`, `shelf`, `title`, `date`, `type` (primary/scholarship/notes), `lang`, `rights` (list, e.g. `pd-us`, `pd-fr`, `notes`), `text` (**full text, never abbreviated with `...`**).
 

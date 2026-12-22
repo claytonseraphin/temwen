@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/claytonseraphin/temwen/internal/glossary"
+	"github.com/claytonseraphin/temwen/internal/kreyolrules"
 )
 
 type Date struct{ time.Time }
@@ -42,6 +43,8 @@ type Registry struct {
 	DefaultModel string             `yaml:"default_model"`
 	Models       map[string]Model   `yaml:"models"`
 	Glossary     string             `yaml:"glossary"`
+	KreyolRules  string             `yaml:"kreyol_rules"` // path to the rules file
+	Rules        []kreyolrules.Rule `yaml:"-"`            // loaded from KreyolRules
 }
 
 type Era struct {
@@ -50,15 +53,59 @@ type Era struct {
 }
 
 type Witness struct {
-	ID            string   `yaml:"-"`
-	Name          string   `yaml:"name"`
-	Era           Era      `yaml:"era"`
-	Prompt        string   `yaml:"prompt"`
-	SourceShelf   string   `yaml:"source_shelf"`
-	HandoffTo     []string `yaml:"handoff_to"`
-	Voice         string   `yaml:"voice"`
-	PromptText    string   `yaml:"-"`
-	PromptVersion string   `yaml:"-"`
+	ID          string   `yaml:"-"`
+	Name        string   `yaml:"name"`
+	Era         Era      `yaml:"era"`
+	Prompt      string   `yaml:"prompt"`
+	SourceShelf string   `yaml:"source_shelf"`
+	HandoffTo   []string `yaml:"handoff_to"`
+	// HandoffEra is written after "HANDOFF:" when this witness hands off,
+	// e.g. "1804-1915".
+	HandoffEra   string       `yaml:"handoff_era"`
+	HandoffLines HandoffLines `yaml:"handoff_lines"`
+	Voice        string       `yaml:"voice"`
+	// DefaultMaxWords is this witness's spoken_length limit, used when a case
+	// sets no max_words. A pointer, so an explicit 0 is an error rather than
+	// "not set".
+	DefaultMaxWords *int   `yaml:"default_max_words"`
+	PromptText      string `yaml:"-"`
+	PromptVersion   string `yaml:"-"`
+}
+
+// HandoffLines is what a witness says when it hands off, one line per
+// language. A struct rather than a map, so an unknown language key is a
+// registry error.
+type HandoffLines struct {
+	HT string `yaml:"ht"`
+	FR string `yaml:"fr"`
+	EN string `yaml:"en"`
+}
+
+// For returns the handoff line for lang (ht, fr or en). ok is false for an
+// unknown language or an empty line.
+func (h HandoffLines) For(lang string) (line string, ok bool) {
+	switch lang {
+	case "ht":
+		line = h.HT
+	case "fr":
+		line = h.FR
+	case "en":
+		line = h.EN
+	}
+	return line, line != ""
+}
+
+// MaxWords returns the witness's default_max_words, or 0 when it is not set.
+func (w Witness) MaxWords() int {
+	if w.DefaultMaxWords == nil {
+		return 0
+	}
+	return *w.DefaultMaxWords
+}
+
+// isZero reports whether no handoff line is set.
+func (h HandoffLines) isZero() bool {
+	return h == HandoffLines{}
 }
 
 type Model struct {
@@ -95,12 +142,33 @@ func ComputePromptVersion(promptPath, rendered string) string {
 
 func (reg *Registry) validate() error {
 	for id, w := range reg.Witnesses {
+		if w.DefaultMaxWords != nil && *w.DefaultMaxWords <= 0 {
+			return fmt.Errorf("witness %s: default_max_words must be greater than 0, got %d", id, *w.DefaultMaxWords)
+		}
+
 		for _, target := range w.HandoffTo {
 			if target == id {
 				return fmt.Errorf("witness %s: cannot hand off to itself", id)
 			}
 			if _, ok := reg.Witnesses[target]; !ok {
 				return fmt.Errorf("witness %s: handoff_to %q is not a known witness", id, target)
+			}
+		}
+
+		// A witness that hands off needs the words to do it, in every
+		// language; one that cannot hand off must not carry unused lines.
+		if len(w.HandoffTo) == 0 {
+			if w.HandoffEra != "" || !w.HandoffLines.isZero() {
+				return fmt.Errorf("witness %s: handoff_era and handoff_lines need a handoff_to target", id)
+			}
+			continue
+		}
+		if w.HandoffEra == "" {
+			return fmt.Errorf("witness %s: handoff_era is required with handoff_to", id)
+		}
+		for _, lang := range []string{"ht", "fr", "en"} {
+			if _, ok := w.HandoffLines.For(lang); !ok {
+				return fmt.Errorf("witness %s: handoff_lines.%s is required with handoff_to", id, lang)
 			}
 		}
 	}
@@ -111,6 +179,34 @@ func (reg *Registry) validate() error {
 var knownProviders = map[string]bool{
 	"openai-compatible": true,
 	"anthropic":         true,
+}
+
+// validateThinkingBudget checks extra.thinking.budget_tokens, if it is set.
+// Thinking counts toward max_tokens, so the budget must leave room to answer.
+func validateThinkingBudget(id string, m Model) error {
+	thinking, ok := m.Extra["thinking"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	value, ok := thinking["budget_tokens"]
+	if !ok {
+		return nil
+	}
+
+	var budget float64
+	switch n := value.(type) {
+	case int:
+		budget = float64(n)
+	case float64:
+		budget = n
+	default:
+		return fmt.Errorf("model %s: thinking budget_tokens must be a number, got %T %v", id, value, value)
+	}
+
+	if float64(m.MaxTokens) <= budget {
+		return fmt.Errorf("model %s: max_tokens (%d) must be greater than thinking budget_tokens (%v)", id, m.MaxTokens, value)
+	}
+	return nil
 }
 
 func (reg *Registry) validateModels() error {
@@ -135,6 +231,10 @@ func (reg *Registry) validateModels() error {
 
 			if m.APIKeyEnv == "" {
 				return fmt.Errorf("model %s: api_key_env is required for provider %q", id, m.Provider)
+			}
+
+			if err := validateThinkingBudget(id, m); err != nil {
+				return err
 			}
 		}
 
@@ -170,6 +270,16 @@ func Load(path string) (*Registry, error) {
 		rendered = glossary.Render(entries)
 	}
 
+	renderedRules := ""
+	if reg.KreyolRules != "" {
+		rules, err := kreyolrules.Load(filepath.Join(base, reg.KreyolRules))
+		if err != nil {
+			return nil, fmt.Errorf("load kreyol rules: %w", err)
+		}
+		reg.Rules = rules
+		renderedRules = kreyolrules.Render(rules)
+	}
+
 	for id, w := range reg.Witnesses {
 		w.ID = id
 
@@ -183,6 +293,12 @@ func Load(path string) (*Registry, error) {
 				return nil, fmt.Errorf("witness %s: prompt uses {{glossary}} but no glossary is configured", id)
 			}
 			text = strings.ReplaceAll(text, "{{glossary}}", rendered)
+		}
+		if strings.Contains(text, "{{kreyol_rules}}") {
+			if renderedRules == "" {
+				return nil, fmt.Errorf("witness %s: prompt uses {{kreyol_rules}} but no kreyol rules are configured", id)
+			}
+			text = strings.ReplaceAll(text, "{{kreyol_rules}}", renderedRules)
 		}
 		w.PromptText = text
 

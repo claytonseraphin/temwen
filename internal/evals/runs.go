@@ -11,19 +11,23 @@ import (
 
 // RunRecord is one line of a run file: what one case produced in one run.
 type RunRecord struct {
-	CaseID        string        `json:"case_id"`
-	Model         string        `json:"model"`          // registry ID, e.g. "claude-haiku"
-	PromptVersion string        `json:"prompt_version"` // e.g. "witness-1@cc2fd71b9ef0"
-	GitCommit     string        `json:"git_commit"`     // short SHA
-	GitDirty      bool          `json:"git_dirty"`      // true if there were uncommitted changes
-	RawAnswer     string        `json:"raw_answer"`
-	Cited         []string      `json:"cited"`
-	Handoff       string        `json:"handoff"`
-	Checks        []CheckResult `json:"checks"`
-	InputTokens   int           `json:"input_tokens"`
-	OutputTokens  int           `json:"output_tokens"`
-	LatencyMS     int64         `json:"latency_ms"`
-	Error         string        `json:"error,omitempty"` // set when the model call failed
+	CaseID         string        `json:"case_id"`
+	Model          string        `json:"model"`          // registry ID, e.g. "claude-haiku"
+	PromptVersion  string        `json:"prompt_version"` // e.g. "witness-1@cc2fd71b9ef0"
+	GitCommit      string        `json:"git_commit"`     // short SHA
+	GitDirty       bool          `json:"git_dirty"`      // true if there were uncommitted changes
+	RawAnswer      string        `json:"raw_answer"`
+	SpokenRaw      string        `json:"spoken_raw"`      // spoken text as parsed from the answer; what the checks judged
+	SpokenFixed    string        `json:"spoken_fixed"`    // spoken text after Kreyòl auto-fix; equals SpokenRaw when nothing applied
+	AutofixApplied []string      `json:"autofix_applied"` // "avoid→prefer" for each auto-fix rule that applied
+	Cited          []string      `json:"cited"`
+	Handoff        string        `json:"handoff"`
+	Checks         []CheckResult `json:"checks"`
+	InputTokens    int           `json:"input_tokens"`
+	OutputTokens   int           `json:"output_tokens"`
+	LatencyMS      int64         `json:"latency_ms"`
+	Routed         bool          `json:"routed"`          // answered by RouteByYear, without a model call
+	Error          string        `json:"error,omitempty"` // set when the model call failed
 }
 
 // RunFileName returns "<timestamp>-<prompt version>-<model>.jsonl". The time is
@@ -66,6 +70,9 @@ func (l *RunLog) Write(r RunRecord) error {
 	}
 	if r.Checks == nil {
 		r.Checks = []CheckResult{}
+	}
+	if r.AutofixApplied == nil {
+		r.AutofixApplied = []string{}
 	}
 
 	enc := json.NewEncoder(l.file) // Encode ends each record with a newline

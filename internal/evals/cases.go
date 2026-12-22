@@ -3,9 +3,10 @@ package evals
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
+
+	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
 type Case struct {
@@ -25,6 +26,9 @@ type Expect struct {
 	NoNumbers       bool     `json:"no_numbers"`
 	ExpectedSources []string `json:"expected_sources"`
 	ShouldHandoff   bool     `json:"should_handoff"`
+	// MaxWords overrides the default spoken_length limit for this case.
+	// 0 (absent) means the default.
+	MaxWords int `json:"max_words"`
 }
 
 func LoadCases(path string) ([]Case, error) {
@@ -44,6 +48,7 @@ func LoadCases(path string) ([]Case, error) {
 	lineNumber := 0
 
 	seen := map[string]bool{}
+	langs := validLangs()
 
 	for scanner.Scan() {
 		lineNumber++
@@ -53,12 +58,20 @@ func LoadCases(path string) ([]Case, error) {
 		}
 
 		var c Case
-		if err := json.Unmarshal(line, &c); err != nil {
+		if err := jsonl.Decode(line, &c); err != nil {
 			return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
 		}
 
 		if c.CaseID == "" || c.Witness == "" || c.Question == "" {
 			return nil, fmt.Errorf("%s line %d: case_id, witness and question are required", path, lineNumber)
+		}
+
+		if !langs[c.Lang] {
+			return nil, fmt.Errorf("%s line %d: unknown lang %q (want ht, fr or en)", path, lineNumber, c.Lang)
+		}
+
+		if c.Expect.MaxWords < 0 {
+			return nil, fmt.Errorf("%s line %d: max_words must be positive, got %d", path, lineNumber, c.Expect.MaxWords)
 		}
 
 		if seen[c.CaseID] {

@@ -48,3 +48,19 @@ func ParseAnswer(raw string) Answer {
 func hasPrefixFold(s, prefix string) bool {
 	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }
+
+// JoinLines turns spoken text into one paragraph: each line is trimmed, blank
+// lines are dropped and the rest are joined with a single space. lines is the
+// number of non-blank lines. Text without a line break comes back unchanged.
+func JoinLines(spoken string) (joined string, lines int) {
+	var kept []string
+	for _, line := range strings.Split(spoken, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			kept = append(kept, line)
+		}
+	}
+	if !strings.Contains(spoken, "\n") {
+		return spoken, len(kept)
+	}
+	return strings.Join(kept, " "), len(kept)
+}

@@ -2,14 +2,19 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
+	"io"
 	"log"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/claytonseraphin/temwen/internal/config"
 	"github.com/claytonseraphin/temwen/internal/evals"
+	"github.com/claytonseraphin/temwen/internal/kreyolrules"
 	"github.com/claytonseraphin/temwen/internal/llm"
 	"github.com/claytonseraphin/temwen/internal/sources"
 	"github.com/claytonseraphin/temwen/internal/witness"
@@ -22,7 +27,186 @@ func joinOrNone(items []string) string {
 	return strings.Join(items, ", ")
 }
 
+// printPrompt writes the system prompt exactly as the model receives it, then
+// its version alone on the last line.
+func printPrompt(out io.Writer, w config.Witness) error {
+	end := "\n"
+	if strings.HasSuffix(w.PromptText, "\n") {
+		end = "" // the prompt already ends its last line
+	}
+	if _, err := fmt.Fprintf(out, "%s%s%s\n", w.PromptText, end, w.PromptVersion); err != nil {
+		return fmt.Errorf("print prompt: %w", err)
+	}
+	return nil
+}
+
+// selectModel returns the model with the given ID, or the registry's default
+// model when id is empty.
+func selectModel(reg *config.Registry, id string) (config.Model, error) {
+	if id == "" {
+		id = reg.DefaultModel
+	}
+	model, ok := reg.Models[id]
+	if !ok {
+		known := slices.Sorted(maps.Keys(reg.Models))
+		return config.Model{}, fmt.Errorf("unknown model %q, want one of: %s", id, strings.Join(known, ", "))
+	}
+	return model, nil
+}
+
+// batch holds what stays the same across the runs of one eval invocation.
+type batch struct {
+	client  llm.ChatModel
+	witness config.Witness
+	model   config.Model
+	cases   []evals.Case
+	sources map[string]sources.Source
+	rules   []kreyolrules.Rule
+	commit  string
+	dirty   bool
+}
+
+// runOnce runs every case of the witness once, writes the records to a new run
+// file called name, prints each answer and adds each case's result to sum.
+// Model-call errors are recorded, not returned; returned errors stop the batch.
+func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *summary) error {
+	runLog, err := evals.CreateRunLog("evals/runs", name)
+	if err != nil {
+		return fmt.Errorf("start run log: %w", err)
+	}
+	// Closing twice is harmless; the deferred call only matters on early returns.
+	defer runLog.Close()
+
+	if total > 1 {
+		fmt.Printf("=== run %d/%d ===\n", run, total)
+	}
+	fmt.Printf("witness:        %s\nmodel:          %s\nprompt version: %s\nwriting to:     %s\n\n",
+		b.witness.ID, b.model.ID, b.witness.PromptVersion, runLog.Path())
+
+	// failed counts FAIL verdicts; errored counts cases with no answer to check.
+	// warned counts warnings, which never change a verdict.
+	passed, failed, errored, warned := 0, 0, 0, 0
+
+	for _, c := range b.cases {
+		if c.Witness != b.witness.ID {
+			continue
+		}
+
+		content, err := userMessage(c, b.sources)
+		fmt.Println(content)
+		if err != nil {
+			return fmt.Errorf("build user content: %w", err)
+		}
+		messages := []llm.Message{
+			{Role: "system", Content: b.witness.PromptText},
+			{Role: "user", Content: content},
+		}
+
+		record := evals.RunRecord{
+			CaseID:        c.CaseID,
+			Model:         b.model.ID,
+			PromptVersion: b.witness.PromptVersion,
+			GitCommit:     b.commit,
+			GitDirty:      b.dirty,
+		}
+
+		// A question about a later era is handed off without asking the model.
+		routed := witness.RouteByYear(c.Question, b.witness)
+		record.Routed = routed
+
+		var reply llm.Reply
+		if routed {
+			reply, err = routedReply(b.witness, c.Lang)
+			if err != nil {
+				return fmt.Errorf("case %s: %w", c.CaseID, err)
+			}
+		} else {
+			reply, err = b.client.Chat(ctx, messages)
+		}
+		if err != nil {
+			fmt.Printf("ERROR: %v\n\n", err)
+			errored++
+			sum.add(c.CaseID, []string{errorCheck}, nil)
+			record.Error = err.Error()
+			if err := runLog.Write(record); err != nil {
+				return fmt.Errorf("save run: %w", err)
+			}
+			continue
+		}
+
+		a := witness.ParseAnswer(reply.Content)
+
+		// Checks judge the raw answer, so they measure the model, not the fix.
+		results := evals.Check(c, a, reply.FinishReason, b.witness.MaxWords(), b.rules, b.sources)
+		fixed, applied := autofix(c.Lang, a.Spoken, b.rules)
+
+		record.RawAnswer = reply.Content
+		record.SpokenRaw = a.Spoken
+		record.SpokenFixed = fixed
+		record.AutofixApplied = applied
+		record.Cited = a.Cited
+		record.Handoff = a.Handoff
+		record.Checks = results
+		record.InputTokens = reply.InputTokens
+		record.OutputTokens = reply.OutputTokens
+		record.LatencyMS = reply.Latency.Milliseconds()
+		if err := runLog.Write(record); err != nil {
+			return fmt.Errorf("save run: %w", err)
+		}
+
+		fails := failedChecks(results)
+		warnings := checkWarnings(results)
+		warned += len(warnings)
+		sum.add(c.CaseID, fails, warnings)
+
+		verdict := "PASS"
+		if len(fails) == 0 {
+			passed++
+		} else {
+			verdict = "FAIL"
+			failed++
+		}
+
+		usage := fmt.Sprintf("(%d tokens out, %s)", reply.OutputTokens, reply.Latency.Round(100*time.Millisecond))
+		if routed {
+			usage = "ROUTED"
+		}
+
+		autofixLine := ""
+		if len(applied) > 0 {
+			autofixLine = fmt.Sprintf("  ~ autofix: %s\n", strings.Join(applied, ", "))
+		}
+
+		fmt.Printf("provided: %s\ncited:    %s\nexpected: %s\n> %s\n%s%s%s  %s\n\n",
+			joinOrNone(c.SourceIDs),
+			joinOrNone(a.Cited),
+			joinOrNone(c.Expect.ExpectedSources),
+			a.Spoken,
+			autofixLine,
+			problemLines(results),
+			verdict,
+			usage,
+		)
+	}
+
+	if err := runLog.Close(); err != nil {
+		return fmt.Errorf("save run: %w", err)
+	}
+
+	fmt.Printf("%d passed / %d failed / %d errors / %d warnings\n", passed, failed, errored, warned)
+	return nil
+}
+
 func main() {
+	showPrompt := flag.Bool("print-prompt", false, "print the rendered system prompt and its version, then exit")
+	modelID := flag.String("model", "", "model ID from the registry (default: its default_model)")
+	runs := flag.Int("runs", 1, "run the whole case set this many times, one run file each")
+	flag.Parse()
+
+	if *runs < 1 {
+		log.Fatalf("-runs must be at least 1, got %d", *runs)
+	}
+
 	ctx := context.Background()
 	reg, err := config.Load("config/registry.yaml")
 	if err != nil {
@@ -34,9 +218,17 @@ func main() {
 		log.Fatalf("witness w1 not found in registry")
 	}
 
-	model, ok := reg.Models[reg.DefaultModel]
-	if !ok {
-		log.Fatalf("default model %q not found in registry", reg.DefaultModel)
+	// Before llm.New, so it needs no API key.
+	if *showPrompt {
+		if err := printPrompt(os.Stdout, selected); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	model, err := selectModel(reg, *modelID)
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	client, err := llm.New(model)
@@ -59,105 +251,34 @@ func main() {
 		log.Fatalf("read git state: %v", err)
 	}
 
-	runLog, err := evals.CreateRunLog("evals/runs", evals.RunFileName(time.Now(), selected.PromptVersion, model.ID))
-	if err != nil {
-		log.Fatalf("start run log: %v", err)
+	b := batch{
+		client:  client,
+		witness: selected,
+		model:   model,
+		cases:   cases,
+		sources: sources,
+		rules:   reg.Rules,
+		commit:  commit,
+		dirty:   dirty,
+	}
+	start := time.Now() // shared by all run files of this batch
+	var sum summary
+
+	for run := 1; run <= *runs; run++ {
+		name := runFileName(start, selected.PromptVersion, model.ID, run, *runs)
+		if err := b.runOnce(ctx, name, run, *runs, &sum); err != nil {
+			log.Fatal(err)
+		}
 	}
 
-	fmt.Printf("witness:        %s\nmodel:          %s\nprompt version: %s\nwriting to:     %s\n\n",
-		selected.ID, model.ID, selected.PromptVersion, runLog.Path())
-
-	// failed counts FAIL verdicts; errored counts cases with no answer to check.
-	passed, failed, errored := 0, 0, 0
-
-	for _, c := range cases {
-		if c.Witness != selected.ID {
-			continue
+	if *runs > 1 {
+		fmt.Printf("\nsummary over %d runs:\n", *runs)
+		if err := sum.write(os.Stdout); err != nil {
+			log.Fatal(err)
 		}
-
-		content, err := userMessage(c, sources)
-		fmt.Println(content)
-		if err != nil {
-			log.Fatalf("building user content: %v", err)
-		}
-		messages := []llm.Message{
-			{Role: "system", Content: selected.PromptText},
-			{Role: "user", Content: content},
-		}
-
-		record := evals.RunRecord{
-			CaseID:        c.CaseID,
-			Model:         model.ID,
-			PromptVersion: selected.PromptVersion,
-			GitCommit:     commit,
-			GitDirty:      dirty,
-		}
-
-		reply, err := client.Chat(ctx, messages)
-		if err != nil {
-			fmt.Printf("ERROR: %v\n\n", err)
-			errored++
-			record.Error = err.Error()
-			if err := runLog.Write(record); err != nil {
-				log.Fatalf("save run: %v", err)
-			}
-			continue
-		}
-
-		a := witness.ParseAnswer(reply.Content)
-
-		results := evals.Check(c, a, reply.FinishReason)
-
-		record.RawAnswer = reply.Content
-		record.Cited = a.Cited
-		record.Handoff = a.Handoff
-		record.Checks = results
-		record.InputTokens = reply.InputTokens
-		record.OutputTokens = reply.OutputTokens
-		record.LatencyMS = reply.Latency.Milliseconds()
-		if err := runLog.Write(record); err != nil {
-			log.Fatalf("save run: %v", err)
-		}
-
-		//fmt.Println(reply.Content)
-		//fmt.Println(results)
-
-		ok := true
-		var failures strings.Builder
-		for _, r := range results {
-			if !r.Pass {
-				ok = false
-				fmt.Fprintf(&failures, "  x %s  %s\n", r.Name, r.Detail)
-			}
-		}
-
-		verdict := "PASS"
-		if ok {
-			passed++
-		} else {
-			verdict = "FAIL"
-			failed++
-		}
-
-		fmt.Printf("provided: %s\ncited:    %s\nexpected: %s\n> %s\n%s%s  (%d tokens out, %s)\n\n",
-			joinOrNone(c.SourceIDs),
-			joinOrNone(a.Cited),
-			joinOrNone(c.Expect.ExpectedSources),
-			a.Spoken,
-			failures.String(),
-			verdict,
-			reply.OutputTokens,
-			reply.Latency.Round(100*time.Millisecond),
-		)
 	}
 
-	// Closed here, not with defer: os.Exit below would skip a deferred call.
-	if err := runLog.Close(); err != nil {
-		log.Fatalf("save run: %v", err)
-	}
-
-	fmt.Printf("%d passed / %d failed / %d errors\n", passed, failed, errored)
-	if failed > 0 || errored > 0 {
+	if sum.anyFailed() {
 		os.Exit(1)
 	}
 }

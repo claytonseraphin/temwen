@@ -1,5 +1,6 @@
 default_model: claude-haiku
 glossary: ../data/glossary.jsonl
+kreyol_rules: ../evals/kreyol-rules.jsonl
 
 models:
   qwen-local:
@@ -13,17 +14,46 @@ models:
       chat_template_kwargs:
         enable_thinking: false
 
+  gemma4-12b-local:
+    provider: openai-compatible
+    url: http://localhost:11434/v1/chat/completions
+    model: gemma4:12b
+    max_tokens: 400
+    temperature: 0.3
+    timeout: 120s
+    extra:
+      reasoning_effort: none   # or think: false — whichever the curl test confirms
+
+  gemma4-12b-think:
+    provider: openai-compatible
+    url: http://localhost:11434/v1/chat/completions
+    model: gemma4:12b
+    max_tokens: 3000
+    temperature: 0.3
+    timeout: 300s
+
   claude-haiku:
     provider: anthropic
     model: claude-haiku-5-5
     api_key_env: ANTHROPIC_API_KEY
-    max_tokens: 250
+    max_tokens: 400
     #temperature: 0.3
     timeout: 30s
     extra:
       thinking:
         type: disabled
 
+  claude-haiku-think:
+    provider: anthropic
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    max_tokens: 4000
+    timeout: 60s
+    extra:
+      thinking:
+        type: adaptive
+      output_config:
+        effort: low
 
 witnesses:
   w1:
@@ -32,6 +62,11 @@ witnesses:
     prompt: ../prompts/witness-1.md
     source_shelf: w1          # matches the `era` tag on chunks in Postgres
     handoff_to: [w2]
+    handoff_era: "1804-1915"  # written after HANDOFF: in a handoff answer
+    handoff_lines:            # copied from prompts/witness-1.md, "Other witnesses"
+      ht: "Pou sa ki te pase apre endepandans peyi a, pwochen temwen an ka ranseye w sou sa."
+      fr: "Pour ce qui s'est passé après l'indépendance du pays, le prochain témoin pourra vous renseigner."
+      en: "For what happened after the country's independence, the next witness can tell you."
     voice: kreyol-voice-a
   w2:
     name: "Early Nation and the Debt"
@@ -40,3 +75,4 @@ witnesses:
     source_shelf: w2
     handoff_to: []
     voice: kreyol-voice-b
+    default_max_words: 110    # case max_words overrides this

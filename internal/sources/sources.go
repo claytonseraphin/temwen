@@ -3,9 +3,10 @@ package sources
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
+
+	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
 type Source struct {
@@ -44,7 +45,7 @@ func LoadSources(path string) (map[string]Source, error) {
 		}
 
 		var s Source
-		if err := json.Unmarshal(line, &s); err != nil {
+		if err := jsonl.Decode(line, &s); err != nil {
 			return nil, fmt.Errorf("%s line %d: %w", path, lineNumber, err)
 		}
 

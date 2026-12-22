@@ -41,14 +41,17 @@ func TestRunLogWrite(t *testing.T) {
 	}
 
 	answered := RunRecord{
-		CaseID:        "w1-0001",
-		Model:         "claude-haiku",
-		PromptVersion: "witness-1@0123456789ab",
-		GitCommit:     "0424681",
-		GitDirty:      true,
-		RawAnswer:     "Premye liy <1794>.\nSOURCES: w1-003\nHANDOFF: w2",
-		Cited:         []string{"w1-003"},
-		Handoff:       "w2",
+		CaseID:         "w1-0001",
+		Model:          "claude-haiku",
+		PromptVersion:  "witness-1@0123456789ab",
+		GitCommit:      "0424681",
+		GitDirty:       true,
+		RawAnswer:      "Premye liy <1794>.\nSOURCES: w1-003\nHANDOFF: w2",
+		Cited:          []string{"w1-003"},
+		SpokenRaw:      "Yo te abolisyon li.",
+		SpokenFixed:    "Yo te aboli li.",
+		AutofixApplied: []string{"te abolisyon→te aboli"},
+		Handoff:        "w2",
 		Checks: []CheckResult{
 			{Name: "finished", Pass: true, Detail: "finish_reason=stop"},
 			{Name: "no_numbers", Pass: false, Detail: "1794"},
@@ -56,6 +59,7 @@ func TestRunLogWrite(t *testing.T) {
 		InputTokens:  900,
 		OutputTokens: 40,
 		LatencyMS:    1250,
+		Routed:       true,
 	}
 	errored := RunRecord{CaseID: "w1-0002", Model: "claude-haiku", PromptVersion: "witness-1@0123456789ab", GitCommit: "0424681", Error: "timeout"}
 
@@ -86,11 +90,14 @@ func TestRunLogWrite(t *testing.T) {
 	if !reflect.DeepEqual(got, answered) {
 		t.Errorf("record = %+v, want %+v", got, answered)
 	}
+	if !strings.Contains(lines[0], `"routed":true`) {
+		t.Errorf("line 1 should contain \"routed\":true, got: %s", lines[0])
+	}
 	if !strings.Contains(lines[0], `{"name":"no_numbers","pass":false,"detail":"1794"}`) {
 		t.Errorf("checks are not stored with lowercase keys: %s", lines[0])
 	}
 
-	for _, want := range []string{`"git_commit":"0424681"`, `"git_dirty":false`, `"cited":[]`, `"checks":[]`, `"error":"timeout"`} {
+	for _, want := range []string{`"git_commit":"0424681"`, `"git_dirty":false`, `"cited":[]`, `"checks":[]`, `"error":"timeout"`, `"routed":false`, `"autofix_applied":[]`} {
 		if !strings.Contains(lines[1], want) {
 			t.Errorf("line 2 should contain %s, got: %s", want, lines[1])
 		}

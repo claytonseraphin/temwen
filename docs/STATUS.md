@@ -1,6 +1,6 @@
 # Temwen — Project Status
 
-_Last updated: 2026-12-13_
+_Last updated: 2026-12-21_
 
 Temwen ("witness" in Kreyòl) is a voice-first, multi-agent harness in Go. AI witnesses from different eras of Haitian history answer questions from curated sources and hand off to each other across eras.
 
@@ -8,8 +8,19 @@ Temwen ("witness" in Kreyòl) is a voice-first, multi-agent harness in Go. AI wi
 
 ## Where we are
 
-**Phase 1: Witnesses 1 and 2, text only.**
-The eval runner works end to end on two models: it loads the registry (with the shared glossary rendered into each prompt), sends each case its own sources, parses the answer, runs the checks and prints PASS/FAIL. Development now uses **Claude Haiku 5.5** as the main model; Qwen stays in the evals as the future fine-tuning target.
+**Phase 1: Witness 1 is done (text). Witness 2 is next.**
+
+Witness 1 (Colony and Revolution, to 1 January 1804) passes **92.6%** over 3 runs on `claude-haiku-think` (9 cases, 3 languages). Every refusal, handoff and routed case passes 3/3. The only remaining failures are a long Kreyòl biography (complete and correct, slightly over the word limit) and Kreyòl wording that auto-fix repairs before speech.
+
+**Model choice:**
+- **Listeners now: `claude-haiku-think`** (Haiku 5.5, adaptive thinking, effort low). Complete timelines, follows the Kreyòl rules, few meaning errors. About 1 s for refusals and handoffs, 5–9 s for person questions.
+- **Development and future own model: Gemma 4 12B** (local, Ollama). Free to run. Same prompt and cases: 81.5% raw, about 92% after auto-fix, but repeated meaning errors the checks miss, and 11–30 s latency on the Mac. It is the fine-tuning base.
+
+| Same prompt and cases | Pass rate | Meaning errors | Latency |
+|---|---|---|---|
+| `claude-haiku-think` | 92.6% | few | ~1–9 s |
+| `claude-haiku` (no thinking) | ~70–83% | drops 1794 about half the time | ~1–3 s |
+| `gemma4-12b-local` | 81.5% raw, ~92% after auto-fix | constitution reversed ("fèt esklav"), "Hispanie", "renye" | 11–30 s |
 
 ---
 
@@ -17,93 +28,88 @@ The eval runner works end to end on two models: it loads the registry (with the 
 
 ### Project setup
 - [x] Go module `github.com/claytonseraphin/temwen`; folders `cmd/`, `internal/`, `config/`, `prompts/`, `data/`, `evals/`, `docs/`, `scripts/`
-- [x] `.gitignore` (eval runs, full library, model weights, secrets, build output)
-- [x] GitHub Actions CI: gofmt, go vet, go build, go test on every push and PR
-- [x] Architecture diagrams: `docs/temwen-eval-runner.pdf` (startup and per-case loop)
+- [x] `.gitignore`, GitHub Actions CI (gofmt, vet, build, test), `CLAUDE.md` for Claude Code
+- [x] Architecture diagrams: `docs/temwen-eval-runner.pdf`
 
-### `internal/config`: the registry (`config/registry.yaml`)
-- [x] Witnesses, models, `default_model`, and a top-level `glossary` path
-- [x] `Load`: IDs from map keys, prompts and glossary resolved relative to the registry file, `{{glossary}}` replaced, prompt version hashed **after** the replacement
-- [x] Custom `Date` and `Duration` types; error if a prompt uses `{{glossary}}` with no glossary configured
-- [x] Validation: handoff targets exist (no self-handoff); default model exists; known provider; `openai-compatible` needs `url`; `anthropic` needs `model` and `api_key_env`; `max_tokens > 0`
-- [x] Table-driven tests for every rule
+### Registry (`config/registry.yaml`, `internal/config`)
+- [x] Strict YAML decoding (`KnownFields`), custom `Date`/`Duration`, prompts and data paths relative to the registry
+- [x] Prompt placeholders `{{glossary}}` and `{{kreyol_rules}}`; prompt version = hash of the rendered prompt
+- [x] Models: `qwen-local`, `claude-haiku`, `claude-haiku-think` (adaptive thinking; Haiku 5.5 rejects `budget_tokens`), `gemma4-12b-local` (Ollama, `reasoning_effort: none`)
+- [x] Validation: providers, handoffs, `max_tokens > thinking budget`, `handoff_era` + `handoff_lines` (ht/fr/en) for witnesses that hand off, `default_max_words > 0`
+- [x] Era `end` is exclusive (1 January 1804 belongs to Witness 2)
 
-### `internal/glossary`
-- [x] `data/glossary.jsonl` (Kreyòl form, French, optional English, type, aliases) — one shared file for all witnesses
-- [x] `Load` (required `kreyol`, known `type`, no duplicates) and `Render` (`Okap (Cap-Français), fèt esklav (né esclave / born into slavery), …`)
+### Data
+- [x] `data/glossary.jsonl` (shared, strict loader); `data/sources/sources-w1.jsonl`: Camp Turel proclamation (1793), 1801 Constitution art. 3, w1-003 career notes written as a **dated chronology**
+- [x] `evals/kreyol-rules.jsonl`: literal and regex rules (`avoid_regex`, `display`), `kind` (spelling / word / grammar), `auto_fix`
+- [x] `evals/cases.jsonl`: 9 cases (person questions in ht and fr, documents, in-era refusals, out-of-era handoffs, English refusal); per-case `max_words`
+- [x] `evals/reviews.jsonl`: owner corrections, the future fine-tuning data
 
-### `internal/llm`: model clients behind the `ChatModel` interface
-- [x] `OpenAIClient` (mlx_lm.server, Ollama, LM Studio): `Extra` merged at top level, `model` omitted when empty, clear errors for non-200, `content: null`, no choices
-- [x] `AnthropicClient` (Haiku 5.5): system messages moved to the top-level `system` field, `x-api-key` from the env var named by `api_key_env` (checked at client creation), text read from every `text` block (thinking blocks skipped), `end_turn`→`stop`, `max_tokens`→`length`
-- [x] `New(model)` picks the client by provider; tests with `httptest` and `t.Setenv`
-- [x] Haiku registry entry: `thinking: {type: disabled}` in `extra`; **no `temperature`** (deprecated for Haiku 5.5)
+### Model clients (`internal/llm`)
+- [x] `OpenAIClient` (mlx, Ollama, LM Studio) and `AnthropicClient`; thinking blocks never leak into the answer (tested); `Temperature` sent only when set
 
-### `internal/sources`, `internal/witness`, `internal/evals`
-- [x] `sources.Load`: `data/sources/sources-w1.jsonl` into a map by ID
-- [x] `witness.ParseAnswer`: spoken text, `SOURCES:` citations, `HANDOFF:` line (case-insensitive, handles `\r\n`, trailing commas, `none`)
-- [x] `evals.LoadCases` (blank lines, line-numbered errors, required fields, duplicate IDs)
-- [x] Two-layer checks: `CheckTurn` (no case needed: finished, sources line, fabricated citations, no numbers when no sources, length, no markdown) and `Check` (adds required/banned phrases, over-listed and missing citations, handoff)
-- [x] `allowed_sources` in `expect`: a source that may be cited without counting as over-listed
+### Harness and checks (`internal/witness`, `internal/evals`, `internal/kreyolrules`, `internal/jsonl`)
+- [x] `LANGUAGE:` line in the user message (from `case.lang`; later from speech-to-text)
+- [x] **Year router:** a question naming a year at or after the era end gets the handoff line without calling the model
+- [x] **Auto-fix** of safe Kreyòl rules after the checks (checks judge the raw answer); spoken text joined into one paragraph
+- [x] Checks: finished, sources line, fabricated / over-listed / missing citations, no numbers without sources (numbers in the question allowed), length (case → witness default → 90), no markdown, no line breaks, includes / excludes (whole-word), handoff, `language` (marker words), `kreyol_rules` (spelling only warns), `dates_supported` (month + year must appear in the sources)
+- [x] Strict JSONL decoding everywhere (`DisallowUnknownFields`, line numbers)
 
 ### Eval runner (`cmd/temwen-eval`)
-- [x] Loops over the witness's cases; builds each user message from the case's sources; per-case report: provided / cited / expected, spoken answer, failed checks, PASS/FAIL with tokens and latency
-
----
-
-## Open decision
-
-- **Answer length vs. turning points.** Covering a person's main turning points (1794, 1802, 1803…) needs ~100+ words, but the spoken-length rule is 2–4 sentences (~80 words, checked at 90). Options: (1) allow longer answers for broad questions; (2) keep answers short — "the two or three most important turning points" — and let the listener ask for more (leaning this way for voice); (3) per-case `max_words` in `expect`. Either way, raise `max_tokens` a bit (Qwen ~350) so long answers finish their `SOURCES:` line and the length check, not truncation, flags them.
+- [x] Flags: `-model`, `-runs N`, `-print-prompt`; per-case report with auto-fix lines and warnings; per-case pass rates over N runs; run files with git commit/dirty, raw and fixed answers
 
 ---
 
 ## Next
 
-- [ ] Fix the `ParseAnswer` panic on a bare `HANDOFF` line (matches the prefix without the colon, then slices past it)
-- [ ] Turn on strict registry decoding (`yaml.NewDecoder` + `KnownFields(true)`) and fix what it surfaces (leftover `prompt_version` keys, the `era: { c}` typo in w2)
-- [ ] Eval runner: print the summary (`passed / failed / errors`), count FAIL verdicts separately from API errors, exit non-zero when any case fails or errors
-- [ ] Witness 1 prompt: make sure it asks for the `HANDOFF:` line when a question is outside its era, so `should_handoff` cases can pass
-- [ ] Decide the answer-length question above; update the prompt and case `w1-0001` accordingly
-- [ ] Prompt: forbid claiming personal encounters ("Mwen menm mwen te konnen Tousen…"); ask for the main turning points the sources contain
-- [ ] `Temperature *float64` in the registry so it's sent only when set (Qwen keeps 0.3; Haiku has none)
-- [ ] `sources.Load`: reject texts ending in `...`/`…` or shorter than ~40 characters (truncated sources silently broke earlier runs)
-- [ ] Kreyòl rules check: `kreyol-rules.jsonl` loader + check in `CheckTurn`
-- [ ] Optional `refusal_with_citations` check (refusal phrase while citing sources)
-- [ ] Slice E: write each run to `evals/runs/` (JSONL with model, prompt version, all check results)
-- [ ] Command-line flags: `-witness`, `-model`, `-case`, `-v`
-- [ ] Optional: generic `readJSONL[T]` for cases, sources, glossary and rules
-- [ ] Later: LLM judge for claims substrings can't catch (overstated sources, unsupported claims); several runs per case
+- [ ] **Close Witness 1:** set `default_model: claude-haiku-think`; decide 160 words for w1-0001; add the latest rules (`kolonn lan`, `nom li`, `revòlt la te kraze` check-only)
+- [ ] **LLM judge:** compares each answer with its sources and the reference answer; rubric: faithfulness (same meaning and force, nothing added), completeness, Kreyòl quality, warmth without invention. The checks now can't tell Haiku and Gemma apart on meaning; the judge can.
+- [ ] Runner: show raw and after-auto-fix pass rates; print the spoken (fixed) answer next to the raw one
+- [ ] `exact_answer` field for refusal cases (catches reworded refusal sentences)
+- [ ] `-no-route` flag and a second no-year handoff case (keeps testing the model's own handoffs)
+- [ ] Render the handoff lines into the prompt from the registry (one source of truth)
+- [ ] Code refusal: when retrieval finds no sources for an in-era question, return the refusal without calling the model
+- [ ] Prompt caching for the Anthropic client (the system prompt is identical on every call)
+- [ ] Ollama: fix keep-alive (`OLLAMA_KEEP_ALIVE=-1`, larger context) so local runs aren't 10 s per call
 
-## After the eval runner
+## Witness 2 (completes Phase 1)
+- [ ] Sources with full public-domain texts: 1805 constitution, 1825 ordinance, Madiou passages, dated-chronology notes
+- [ ] Prompt built from the lessons doc (`claude/witness-prompt-lessons.md`); `default_max_words`
+- [ ] Cases: the 1825 question answered, refusals, handoff **back** to w1 (routing years before the era start)
+- [ ] `handoff_to` both ways (w1 ↔ w2)
 
-- [ ] Witness 2 prompt and sources (completes Phase 1)
-- [ ] Source library: Postgres + pgvector in Docker Compose; ingestion of public-domain sources; retrieval by era; alias table from the glossary
-- [ ] Orchestrator and handoffs: `invite_witness` tool call, shared transcript, handoff limits, live `CheckTurn` guardrails (drop fabricated citations, retry cut-offs)
-- [ ] Voice: speech-to-text and Kreyòl text-to-speech
+## After Phase 1
+- [ ] Source library: Postgres + pgvector, ingestion, retrieval by era; render only the glossary entries and rules relevant to the retrieved sources
+- [ ] Orchestrator: routing by era and meaning, shared transcript, handoff limits, live guardrails
+- [ ] Voice: speech-to-text (gives `LANGUAGE`), Kreyòl text-to-speech, streaming and a short filler line while the model thinks
 - [ ] Phase 2: Witnesses 3 and 4. Phase 3: the Konbit.
-- [ ] Track 2: fine-tune Qwen on your own reference and corrected answers (LoRA with `mlx_lm.lora`), measured with the same evals
+- [ ] **Track 2, own model:** fine-tune Gemma 4 12B (LoRA, rented GPU) on the owner's corrected answers and references; measure with the same evals against Haiku-think
 
 ---
 
 ## Findings
 
-- **Truncated sources:** `sources-w1.jsonl` held abbreviated texts ending in `...`, so models "ignored" facts that were never sent. Before blaming the model, print exactly what it received.
-- **Haiku 5.5 vs Qwen 9B:** with full sources, Haiku is grounded, fast (~2–3 s), doesn't overstate the 1793 proclamation, and its Kreyòl reads more naturally. Qwen's Kreyòl limits ("nòt esklav", "plitàn", "Toussent") and slowness are model limits, not prompt issues.
-- **Thinking eats `max_tokens`:** Qwen (`enable_thinking: false`) and Haiku (`thinking: {type: disabled}`) both returned no answer until thinking was turned off.
-- **Fabricated citations and answering from memory:** caught by `citations_fabricated` and `no_numbers`; never trust a model's citations without checking them in code.
-- **Overstated sources:** Qwen repeatedly said the 1793 Camp Turel proclamation "declared freedom" (likely mixing in Sonthonax's emancipation of the same date). Needs the LLM judge.
-- **Personal-encounter invention:** Haiku once opened with "Mwen menm mwen te konnen Tousen Louvèti" — a claim no source supports.
-- **Example bleed:** facts from the prompt's example source (Plèn Dinò) leaked into answers; the example is now marked "format only".
-- **Kreyòl corrections so far:** `kòmanse pou l`, `sou Plèn Dinò` → `nan Plèn Dinò`, `dokiman mwen genyen pa` → `dokiman mwen yo pa`, `pa kouvèti` → `pa kouvri`, `naskans/nèt/nòt esklav` → `fèt esklav`, `li te vin konnen kòm` → `yo te vin konnen l sou non`, `Camp Turel` → `kan Tirèl`. Rules must be specific phrases ("sou Dèlma" is correct).
-- **Local performance:** when Qwen slows down, check memory pressure (browsers especially) and restart `mlx_lm.server`.
+- **Persona and examples bleed.** A persona "born on the Northern Plain, near Cap-Français" and an example source about the Northern Plain put "Plèn Dinò" and "toupre Okap" into most Toussaint answers. Removing both fixed it. Any place name in the prompt, glossary or rules gets used.
+- **Duplicated rules make the model less consistent.** Four refusal rules and three person rules produced flip-flopping; one rule per behavior, in the right order (era check before refusal), fixed it.
+- **Conditional tool branches confuse the model** ("use `invite_witness` if available") — the handoff line went missing until the branch was removed.
+- **Code beats prompts for what code can decide:** year routing, auto-fix of known Kreyòl errors, joining lines, length limits.
+- **Thinking fixed completeness and rule-following.** Plain Haiku dropped 1794 about half the time through every prompt and source rewrite; Haiku-think kept it and broke almost no Kreyòl rules. Thinking needs room: `max_tokens` 4000, or answers are cut off before `SOURCES:`.
+- **Source shape matters.** Rewriting w1-003 as a dated chronology made timelines more complete; the model copies spellings from sources (Bréda), so the glossary gives the Kreyòl form.
+- **Checks catch wording, not meaning.** Gemma reversed the 1801 constitution ("born enslaved") in every run and passed every check.
+- **Banned phrases must be whole-word and narrow** ("van" matched "vanjans"; "ekri yon konstitisyon" became wrong once the source named the assembly).
+- **Spelling-only errors don't matter to a listener;** rules now separate spelling (warn) from word and grammar (fail).
+- **Local models:** mlx-lm 0.32.2 garbled Gemma 4 (`<image|>` tokens); Ollama works. Ollama unloads the model between calls unless keep-alive is set.
 
 ---
 
 ## Key decisions
 
 - Go as the main language; Python only for ML sidecars if needed
-- A curated source library per era is the foundation; web search only for the modern witness and the Konbit
-- **Two tracks:** build Temwen with Haiku 5.5 (API credits); keep Qwen in the evals and grow it into a Kreyòl model by fine-tuning on your own corrections (not on Claude outputs — check Anthropic's terms first)
-- Registry as YAML (edit without recompiling), validated at load time; one shared glossary
-- Prompt versions are content hashes of the rendered prompt
-- Witnesses are composite characters, never real historical figures
+- A curated source library per era; web search only for the modern witness and the Konbit
+- **Two tracks:** Haiku-think for listeners now; Gemma fine-tuned on the owner's corrections later (not on raw Claude outputs; check Anthropic's terms)
+- Witnesses answer in the listener's language (Kreyòl, French, English), set by the `LANGUAGE:` line
+- Witnesses are composite characters with no personal story, never real historical figures
+- Faithful to each source's meaning and force, not word for word (a law's guarantee may be rendered with "dwe")
+- Witnesses tell stories: warm, one paragraph, about 90 words (110 checked), about 120 for a life story (140 checked)
+- Out-of-era questions get a handoff, in-era gaps get the refusal sentence; never both
+- Registry as YAML, validated at load time; prompt versions are content hashes; every paid run is committed first
 - Code under Apache 2.0 or AGPL (to decide); content and sources under separate terms
