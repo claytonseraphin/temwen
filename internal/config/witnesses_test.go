@@ -24,6 +24,16 @@ func TestLoad(t *testing.T) {
 		}
 	}
 
+	// The real judge prompt must render fully: a leftover placeholder would
+	// reach the judge model as literal text.
+	if reg.JudgePrompt != "" {
+		if strings.Contains(reg.JudgePromptText, "{{") {
+			t.Errorf("judge prompt still has a placeholder after rendering")
+		}
+		if !strings.HasPrefix(reg.JudgePromptVersion, "judge@") {
+			t.Errorf("JudgePromptVersion = %q, want judge@<hash>", reg.JudgePromptVersion)
+		}
+	}
 }
 
 func TestComputePromptVersion(t *testing.T) {

@@ -45,6 +45,15 @@ type Registry struct {
 	Glossary     string             `yaml:"glossary"`
 	KreyolRules  string             `yaml:"kreyol_rules"` // path to the rules file
 	Rules        []kreyolrules.Rule `yaml:"-"`            // loaded from KreyolRules
+
+	// JudgeModel and JudgePrompt are set together or not at all: the model
+	// that grades answers when the runner is given -judge, and the path of its
+	// prompt. The prompt is rendered like a witness prompt, so the judge sees
+	// the same glossary and Kreyòl rules as the witnesses.
+	JudgeModel         string `yaml:"judge_model"`
+	JudgePrompt        string `yaml:"judge_prompt"`
+	JudgePromptText    string `yaml:"-"` // rendered judge prompt
+	JudgePromptVersion string `yaml:"-"` // e.g. "judge@3f9a0c1d2b4e"
 }
 
 type Era struct {
@@ -128,6 +137,34 @@ func ReadPrompt(path string) (string, error) {
 	return string(data), nil
 }
 
+// loadPrompt reads the prompt at path and fills in its placeholders:
+// glossaryText replaces {{glossary}} and rulesText replaces {{kreyol_rules}}.
+// A placeholder whose replacement is empty (no file configured) is an error.
+func loadPrompt(path, glossaryText, rulesText string) (string, error) {
+	text, err := ReadPrompt(path)
+	if err != nil {
+		return "", err
+	}
+	return renderPrompt(text, glossaryText, rulesText)
+}
+
+// renderPrompt fills in the placeholders of text; see loadPrompt.
+func renderPrompt(text, glossaryText, rulesText string) (string, error) {
+	if strings.Contains(text, "{{glossary}}") {
+		if glossaryText == "" {
+			return "", fmt.Errorf("prompt uses {{glossary}} but no glossary is configured")
+		}
+		text = strings.ReplaceAll(text, "{{glossary}}", glossaryText)
+	}
+	if strings.Contains(text, "{{kreyol_rules}}") {
+		if rulesText == "" {
+			return "", fmt.Errorf("prompt uses {{kreyol_rules}} but no kreyol rules are configured")
+		}
+		text = strings.ReplaceAll(text, "{{kreyol_rules}}", rulesText)
+	}
+	return text, nil
+}
+
 // promptHashLen is how many hex characters of the hash a prompt version keeps.
 const promptHashLen = 12
 
@@ -209,6 +246,24 @@ func validateThinkingBudget(id string, m Model) error {
 	return nil
 }
 
+// validateJudge checks that judge_model and judge_prompt come together and that
+// the judge model is defined.
+func (reg *Registry) validateJudge() error {
+	if reg.JudgeModel == "" && reg.JudgePrompt == "" {
+		return nil
+	}
+	if reg.JudgeModel == "" {
+		return fmt.Errorf("judge_prompt is set but judge_model is not")
+	}
+	if reg.JudgePrompt == "" {
+		return fmt.Errorf("judge_model is set but judge_prompt is not")
+	}
+	if _, ok := reg.Models[reg.JudgeModel]; !ok {
+		return fmt.Errorf("judge_model %q is not a defined model", reg.JudgeModel)
+	}
+	return nil
+}
+
 func (reg *Registry) validateModels() error {
 	if _, ok := reg.Models[reg.DefaultModel]; !ok {
 		return fmt.Errorf("default_model %q is not a defined model", reg.DefaultModel)
@@ -283,29 +338,23 @@ func Load(path string) (*Registry, error) {
 	for id, w := range reg.Witnesses {
 		w.ID = id
 
-		text, err := ReadPrompt(filepath.Join(base, w.Prompt))
+		text, err := loadPrompt(filepath.Join(base, w.Prompt), rendered, renderedRules)
 		if err != nil {
 			return nil, fmt.Errorf("witness %s: %w", id, err)
 		}
-
-		if strings.Contains(text, "{{glossary}}") {
-			if rendered == "" {
-				return nil, fmt.Errorf("witness %s: prompt uses {{glossary}} but no glossary is configured", id)
-			}
-			text = strings.ReplaceAll(text, "{{glossary}}", rendered)
-		}
-		if strings.Contains(text, "{{kreyol_rules}}") {
-			if renderedRules == "" {
-				return nil, fmt.Errorf("witness %s: prompt uses {{kreyol_rules}} but no kreyol rules are configured", id)
-			}
-			text = strings.ReplaceAll(text, "{{kreyol_rules}}", renderedRules)
-		}
 		w.PromptText = text
-
-		version := ComputePromptVersion(w.Prompt, w.PromptText)
-		w.PromptVersion = version
+		w.PromptVersion = ComputePromptVersion(w.Prompt, w.PromptText)
 
 		reg.Witnesses[id] = w
+	}
+
+	if reg.JudgePrompt != "" {
+		text, err := loadPrompt(filepath.Join(base, reg.JudgePrompt), rendered, renderedRules)
+		if err != nil {
+			return nil, fmt.Errorf("judge: %w", err)
+		}
+		reg.JudgePromptText = text
+		reg.JudgePromptVersion = ComputePromptVersion(reg.JudgePrompt, text)
 	}
 
 	for id, m := range reg.Models {
@@ -318,6 +367,10 @@ func Load(path string) (*Registry, error) {
 	}
 
 	if err := reg.validateModels(); err != nil {
+		return nil, err
+	}
+
+	if err := reg.validateJudge(); err != nil {
 		return nil, err
 	}
 
