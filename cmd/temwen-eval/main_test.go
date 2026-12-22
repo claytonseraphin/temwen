@@ -21,8 +21,7 @@ func TestPrintPrompt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out strings.Builder
-			w := config.Witness{PromptText: tt.prompt, PromptVersion: "witness-1@abc"}
-			if err := printPrompt(&out, w); err != nil {
+			if err := printPrompt(&out, tt.prompt, "witness-1@abc"); err != nil {
 				t.Fatalf("printPrompt returned an error: %v", err)
 			}
 			if out.String() != tt.want {

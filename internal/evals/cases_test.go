@@ -19,7 +19,7 @@ func writeCases(t *testing.T, content string) string {
 }
 
 func TestLoadCases(t *testing.T) {
-	path := writeCases(t, `{"case_id": "w1-0001", "witness": "w1", "lang": "ht", "question": "Ki moun ki te Tousen Louvèti?", "source_ids": ["w1-003"], "expect": {"must_include": ["1794"], "expected_sources": ["w1-003"]}}
+	path := writeCases(t, `{"case_id": "w1-0001", "witness": "w1", "lang": "ht", "question": "Ki moun ki te Tousen Louvèti?", "question_type": "person", "source_ids": ["w1-003"], "expect": {"must_include": ["1794"], "expected_sources": ["w1-003"]}}
 
 {"case_id": "w1-0002", "witness": "w1", "lang": "ht", "question": "Kisa ki te deklanche revolisyon an?", "source_ids": [], "expect": {"no_numbers": true, "max_words": 110}}
 `)
@@ -41,6 +41,9 @@ func TestLoadCases(t *testing.T) {
 	}
 	if len(first.Expect.MustInclude) != 1 || first.Expect.MustInclude[0] != "1794" {
 		t.Errorf("Expect.MustInclude = %v, want [1794]", first.Expect.MustInclude)
+	}
+	if first.QuestionType != "person" || cases[1].QuestionType != "" {
+		t.Errorf("QuestionType = %q, %q, want \"person\", \"\"", first.QuestionType, cases[1].QuestionType)
 	}
 	if !cases[1].Expect.NoNumbers {
 		t.Error("second case: Expect.NoNumbers = false, want true")
@@ -102,6 +105,16 @@ func TestLoadCasesErrors(t *testing.T) {
 			name:    "missing lang",
 			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "question": "Q2"}` + "\n",
 			wantErr: `line 2: unknown lang ""`,
+		},
+		{
+			name:    "unknown question_type",
+			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "lang": "ht", "question": "Q2", "question_type": "event"}` + "\n",
+			wantErr: `line 2: unknown question_type "event" (want "person" or none)`,
+		},
+		{
+			name:    "question_type is case-sensitive",
+			content: valid + "\n" + `{"case_id": "w1-0002", "witness": "w1", "lang": "ht", "question": "Q2", "question_type": "Person"}` + "\n",
+			wantErr: `line 2: unknown question_type "Person"`,
 		},
 	}
 
