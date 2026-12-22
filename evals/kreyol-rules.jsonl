@@ -51,3 +51,6 @@
 {"avoid": "Ispanyol", "prefer": ["Panyòl"], "kind": "word", "auto_fix": true, "note": "Glossary form."}
 {"avoid": "Ispanyol yo", "prefer": ["Panyòl yo"], "kind": "word", "auto_fix": true, "note": "Glossary form."}
 {"avoid": "revòlt la te kraze", "prefer": ["apre soulèvman an"], "kind": "word", "note": "kraze means crush; the uprising is soulèvman. Rephrase as 'Apre soulèvman an, li te vin youn nan chèf fòs rebèl yo.'"}
+{"avoid": "nom", "prefer": ["non"], "kind": "word", "note": "Kreyòl phrasing for 'name'."}
+{"avoid": "kolonn lan", "prefer": ["koloni an"], "kind": "word", "auto_fix": true, "note": "kolonn = column; the colony is koloni."}
+{"avoid": "nom li", "prefer": ["non li"], "kind": "word", "auto_fix": true, "note": "French nom; Kreyòl non."}
