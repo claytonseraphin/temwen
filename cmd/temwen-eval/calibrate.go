@@ -236,9 +236,14 @@ func calibrate(ctx context.Context, reg *config.Registry, w config.Witness, repe
 	if err != nil {
 		return false, err
 	}
-	items, err := judge.LoadCalibration(calibrationPath)
+	all, err := judge.LoadCalibration(calibrationPath)
 	if err != nil {
 		return false, err
+	}
+	// Only items the owner has approved are scored; drafts are listed.
+	items, drafts := judge.Approved(all)
+	if len(items) == 0 {
+		return false, fmt.Errorf("%s: no approved items (%d drafts); set \"status\": \"approved\" on the items whose verdicts you have confirmed", calibrationPath, len(drafts))
 	}
 	cases, err := evals.LoadCases(casesPath)
 	if err != nil {
@@ -272,8 +277,12 @@ func calibrate(ctx context.Context, reg *config.Registry, w config.Witness, repe
 		return enc.Encode(r)
 	}
 
-	fmt.Printf("judge:      %s (%s)\nitems:      %d from %s, %d call(s) each\nwriting to: %s\n\n",
-		j.ModelID, j.PromptVersion, len(items), calibrationPath, repeat, file.Name())
+	fmt.Printf("judge:      %s (%s)\nitems:      %d approved from %s, %d call(s) each\n",
+		j.ModelID, j.PromptVersion, len(items), calibrationPath, repeat)
+	if len(drafts) > 0 {
+		fmt.Printf("drafts:     %s (not scored)\n", strings.Join(drafts, ", "))
+	}
+	fmt.Printf("writing to: %s\n\n", file.Name())
 
 	tally, err := runCalibration(ctx, os.Stdout, j, items, inputs, repeat, save)
 	if err != nil {

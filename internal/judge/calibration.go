@@ -11,10 +11,18 @@ import (
 	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
-// CalibrationItem is one saved answer with verdicts the owner has confirmed.
-// The judge must agree with them before its verdicts are trusted.
+// Calibration item statuses. Only approved items are scored.
+const (
+	StatusDraft    = "draft"    // proposed; the owner has not confirmed the verdicts yet
+	StatusApproved = "approved" // the owner has confirmed every verdict
+)
+
+// CalibrationItem is one saved answer with verdicts for the judge to agree
+// with. Once the owner has approved them, the judge must agree before its
+// verdicts are trusted.
 type CalibrationItem struct {
 	ID     string            `json:"id"`
+	Status string            `json:"status"` // StatusDraft or StatusApproved
 	CaseID string            `json:"case_id"`
 	From   string            `json:"from"`   // where the answer came from, e.g. a run file name
 	Spoken string            `json:"spoken"` // the full spoken answer, copied, so it outlives the run file
@@ -24,8 +32,9 @@ type CalibrationItem struct {
 
 // LoadCalibration reads a calibration file: one item per line, blank lines
 // skipped. id, case_id, from, spoken and at least one expected verdict are
-// required; expected criteria must be known, with "pass" or "fail" ("na" only
-// for completeness); ids must be unique.
+// required, and status must be "draft" or "approved". Expected criteria must
+// be known, with "pass" or "fail" ("na" only for completeness); ids must be
+// unique.
 func LoadCalibration(path string) ([]CalibrationItem, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -52,6 +61,9 @@ func LoadCalibration(path string) ([]CalibrationItem, error) {
 		}
 		if it.ID == "" || it.CaseID == "" || it.From == "" || it.Spoken == "" {
 			return nil, fmt.Errorf("%s line %d: id, case_id, from and spoken are required", path, lineNumber)
+		}
+		if it.Status != StatusDraft && it.Status != StatusApproved {
+			return nil, fmt.Errorf("%s line %d: status %q, want %q or %q", path, lineNumber, it.Status, StatusDraft, StatusApproved)
 		}
 		if len(it.Expect) == 0 {
 			return nil, fmt.Errorf("%s line %d: expect needs at least one verdict", path, lineNumber)
@@ -94,6 +106,19 @@ func checkExpect(expect map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// Approved returns the approved items and the IDs of the drafts, both in file
+// order.
+func Approved(items []CalibrationItem) (approved []CalibrationItem, drafts []string) {
+	for _, it := range items {
+		if it.Status == StatusApproved {
+			approved = append(approved, it)
+		} else {
+			drafts = append(drafts, it.ID)
+		}
+	}
+	return approved, drafts
 }
 
 // CheckQuestionType reports whether the item's completeness label fits the

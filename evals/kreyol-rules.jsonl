@@ -28,7 +28,6 @@
 {"avoid": "jwiyè", "prefer": ["jiyè"], "note": "Spelling."}
 {"avoid": "plasyon", "prefer": ["plantasyon"], "auto_fix": true, "note": "Spelling."}
 {"avoid": "join", "prefer": ["rejwenn"], "auto_fix": true, "note": "Spelling."}
-{"avoid": "jwiyen", "prefer": ["jwen"], "auto_fix": true, "note": "Spelling."}
 {"avoid_regex": "\\bnan (1[0-9]{3})\\b", "prefer": ["an $1"], "display": "Write \"an 1801\", not \"nan 1801\"", "auto_fix": true, "note": "A year alone takes an, not nan."}
 {"avoid": "regne", "prefer": ["renye"], "auto_fix": true, "note": "Variant of renye (régner)."}
 {"avoid": "liberte", "prefer": ["libète"], "kind": "word", "auto_fix": true, "note": "French word, heard as French; Kreyòl is libète."}
@@ -55,3 +54,4 @@
 {"avoid": "kolonn lan", "prefer": ["koloni an"], "kind": "word", "auto_fix": true, "note": "kolonn = column; the colony is koloni."}
 {"avoid": "nom li", "prefer": ["non li"], "kind": "word", "auto_fix": true, "note": "French nom; Kreyòl non."}
 {"avoid": "frè yo ak zanmi yo", "prefer": ["frè ak zanmi li yo"], "kind": "grammar", "auto_fix": true}
+{"avoid": "jwiyen", "prefer": ["jen", "jiyè"], "kind": "word", "note": "Not a Kreyòl word: June is jen, July is jiyè. Use the month the source gives. Not auto-fixed."}
