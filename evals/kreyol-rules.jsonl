@@ -47,3 +47,7 @@
 {"avoid": "uni", "prefer": ["ini"], "kind": "word", "auto_fix": true, "note": "unite = ini."}
 {"avoid": "di kle", "prefer": ["di klè"], "kind": "word", "auto_fix": true, "note": "klè = clearly; kle alone means key, so only the phrase is fixed."}
 {"avoid": "Atik 3 la", "prefer": ["Atik 3 a"], "kind": "grammar", "auto_fix": true, "note": "twa ends in a vowel, so the determiner is a."}
+{"avoid": "statu", "prefer": ["stati"], "kind": "word", "auto_fix": true, "note": "Kreyòl is stati."}
+{"avoid": "Ispanyol", "prefer": ["Panyòl"], "kind": "word", "auto_fix": true, "note": "Glossary form."}
+{"avoid": "Ispanyol yo", "prefer": ["Panyòl yo"], "kind": "word", "auto_fix": true, "note": "Glossary form."}
+{"avoid": "revòlt la te kraze", "prefer": ["apre soulèvman an"], "kind": "word", "note": "kraze means crush; the uprising is soulèvman. Rephrase as 'Apre soulèvman an, li te vin youn nan chèf fòs rebèl yo.'"}
