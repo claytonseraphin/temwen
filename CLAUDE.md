@@ -131,3 +131,9 @@ Issue tags in use: `kreyol_phrasing`, `kreyol_grammar`, `citation_fabricated`, `
 - Commit secrets (`.env`, API keys), model weights, `evals/runs/`, or the full source library (`data/library/`, copyrighted texts).
 - Put copyrighted book text into `data/sources/`; use public-domain texts or the owner's own notes, and record `rights` on every source.
 - Train or fine-tune on Claude-generated answers without the owner checking Anthropic's terms first.
+
+## Blueprint
+- `docs/BLUEPRINT.md` explains every component: the problem that required it, what it does, where it lives, and the decisions behind it.
+- Read it before changing a component.
+- When you add or change a feature, update the blueprint in the same change: the problem it solves, the goal, how it works, where the code is, and any decision or trade-off (add a row to the decisions log).
+- A feature isn't done until the blueprint describes it.
