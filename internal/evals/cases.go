@@ -7,13 +7,17 @@ import (
 	"os"
 
 	"github.com/claytonseraphin/temwen/internal/jsonl"
+	"github.com/claytonseraphin/temwen/internal/judge"
 )
 
 type Case struct {
-	CaseID           string   `json:"case_id"`
-	Witness          string   `json:"witness"`
-	Lang             string   `json:"lang"`
-	Question         string   `json:"question"`
+	CaseID   string `json:"case_id"`
+	Witness  string `json:"witness"`
+	Lang     string `json:"lang"`
+	Question string `json:"question"`
+	// QuestionType is "person" for a question about a person, whose answer
+	// the judge grades for completeness; empty for any other question.
+	QuestionType     string   `json:"question_type"`
 	SourceIDs        []string `json:"source_ids"`
 	ReferenceAnswers []string `json:"reference_answers"`
 	Expect           Expect   `json:"expect"`
@@ -68,6 +72,10 @@ func LoadCases(path string) ([]Case, error) {
 
 		if !langs[c.Lang] {
 			return nil, fmt.Errorf("%s line %d: unknown lang %q (want ht, fr or en)", path, lineNumber, c.Lang)
+		}
+
+		if c.QuestionType != "" && c.QuestionType != judge.PersonQuestion {
+			return nil, fmt.Errorf("%s line %d: unknown question_type %q (want %q or none)", path, lineNumber, c.QuestionType, judge.PersonQuestion)
 		}
 
 		if c.Expect.MaxWords < 0 {

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/claytonseraphin/temwen/internal/judge"
 )
 
 func TestRunFileName(t *testing.T) {
@@ -116,5 +118,62 @@ func TestCreateRunLogDoesNotOverwrite(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "create run file") {
 		t.Errorf("expected a create run file error, got %q", err)
+	}
+}
+
+func TestRunLogWriteJudge(t *testing.T) {
+	runLog, err := CreateRunLog(t.TempDir(), "run.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	judged := RunRecord{CaseID: "w1-0001", Judge: &judge.Record{
+		Model:         "claude-opus-judge",
+		PromptVersion: "judge@0123456789ab",
+		Result: judge.Result{Criteria: []judge.Criterion{
+			{Name: judge.Faithfulness, Verdict: judge.Fail, Reason: `"fèt esklav" reverses w1-002`},
+		}},
+		Raw:          "{...}",
+		InputTokens:  3000,
+		OutputTokens: 400,
+		LatencyMS:    9000,
+	}}
+	judgeFailed := RunRecord{CaseID: "w1-0002", Judge: &judge.Record{Model: "claude-opus-judge", Error: "parse judge reply: missing \"tone\""}}
+	notJudged := RunRecord{CaseID: "w1-0003"}
+
+	for _, r := range []RunRecord{judged, judgeFailed, notJudged} {
+		if err := runLog.Write(r); err != nil {
+			t.Fatalf("Write returned an error: %v", err)
+		}
+	}
+	if err := runLog.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if judgeFailed.Judge.Criteria != nil {
+		t.Error("Write changed the caller's judge record")
+	}
+
+	data, err := os.ReadFile(runLog.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("got %d lines, want 3:\n%s", len(lines), data)
+	}
+
+	var got RunRecord
+	if err := json.Unmarshal([]byte(lines[0]), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Judge, judged.Judge) {
+		t.Errorf("judge = %+v, want %+v", got.Judge, judged.Judge)
+	}
+	if !strings.Contains(lines[1], `"criteria":[]`) {
+		t.Errorf("a failed judge call should write \"criteria\":[], got: %s", lines[1])
+	}
+	// Records of runs without -judge have no judge key, like older run files.
+	if strings.Contains(lines[2], `"judge"`) {
+		t.Errorf("unjudged record should have no judge key, got: %s", lines[2])
 	}
 }

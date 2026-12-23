@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/claytonseraphin/temwen/internal/judge"
 )
 
 // RunRecord is one line of a run file: what one case produced in one run.
@@ -28,6 +30,9 @@ type RunRecord struct {
 	LatencyMS      int64         `json:"latency_ms"`
 	Routed         bool          `json:"routed"`          // answered by RouteByYear, without a model call
 	Error          string        `json:"error,omitempty"` // set when the model call failed
+	// Judge is the judge's grading, present only when the run used -judge and
+	// the case was judged (not routed, not errored, not empty).
+	Judge *judge.Record `json:"judge,omitempty"`
 }
 
 // RunFileName returns "<timestamp>-<prompt version>-<model>.jsonl". The time is
@@ -73,6 +78,11 @@ func (l *RunLog) Write(r RunRecord) error {
 	}
 	if r.AutofixApplied == nil {
 		r.AutofixApplied = []string{}
+	}
+	if r.Judge != nil && r.Judge.Criteria == nil {
+		j := *r.Judge // a copy, so the caller's record is left as it was
+		j.Criteria = []judge.Criterion{}
+		r.Judge = &j
 	}
 
 	enc := json.NewEncoder(l.file) // Encode ends each record with a newline

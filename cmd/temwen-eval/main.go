@@ -14,10 +14,17 @@ import (
 
 	"github.com/claytonseraphin/temwen/internal/config"
 	"github.com/claytonseraphin/temwen/internal/evals"
+	"github.com/claytonseraphin/temwen/internal/judge"
 	"github.com/claytonseraphin/temwen/internal/kreyolrules"
 	"github.com/claytonseraphin/temwen/internal/llm"
 	"github.com/claytonseraphin/temwen/internal/sources"
 	"github.com/claytonseraphin/temwen/internal/witness"
+)
+
+// Data files, relative to the repo root the runner is started from.
+const (
+	casesPath   = "evals/cases.jsonl"
+	sourcesPath = "data/sources/sources-w1.jsonl"
 )
 
 func joinOrNone(items []string) string {
@@ -27,14 +34,14 @@ func joinOrNone(items []string) string {
 	return strings.Join(items, ", ")
 }
 
-// printPrompt writes the system prompt exactly as the model receives it, then
+// printPrompt writes a system prompt exactly as the model receives it, then
 // its version alone on the last line.
-func printPrompt(out io.Writer, w config.Witness) error {
+func printPrompt(out io.Writer, text, version string) error {
 	end := "\n"
-	if strings.HasSuffix(w.PromptText, "\n") {
+	if strings.HasSuffix(text, "\n") {
 		end = "" // the prompt already ends its last line
 	}
-	if _, err := fmt.Fprintf(out, "%s%s%s\n", w.PromptText, end, w.PromptVersion); err != nil {
+	if _, err := fmt.Fprintf(out, "%s%s%s\n", text, end, version); err != nil {
 		return fmt.Errorf("print prompt: %w", err)
 	}
 	return nil
@@ -64,6 +71,7 @@ type batch struct {
 	rules   []kreyolrules.Rule
 	commit  string
 	dirty   bool
+	judge   *judge.Judge // nil unless -judge
 }
 
 // runOnce runs every case of the witness once, writes the records to a new run
@@ -80,12 +88,18 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 	if total > 1 {
 		fmt.Printf("=== run %d/%d ===\n", run, total)
 	}
-	fmt.Printf("witness:        %s\nmodel:          %s\nprompt version: %s\nwriting to:     %s\n\n",
-		b.witness.ID, b.model.ID, b.witness.PromptVersion, runLog.Path())
+	fmt.Printf("witness:        %s\nmodel:          %s\nprompt version: %s\n",
+		b.witness.ID, b.model.ID, b.witness.PromptVersion)
+	if b.judge != nil {
+		fmt.Printf("judge:          %s (%s)\n", b.judge.ModelID, b.judge.PromptVersion)
+	}
+	fmt.Printf("writing to:     %s\n\n", runLog.Path())
 
 	// failed counts FAIL verdicts; errored counts cases with no answer to check.
 	// warned counts warnings, which never change a verdict.
 	passed, failed, errored, warned := 0, 0, 0, 0
+	// The judge's counts, apart: clean = no failed criterion and no error.
+	judgeClean, judgeFlagged, judgeErrors := 0, 0, 0
 
 	for _, c := range b.cases {
 		if c.Witness != b.witness.ID {
@@ -150,6 +164,30 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 		record.InputTokens = reply.InputTokens
 		record.OutputTokens = reply.OutputTokens
 		record.LatencyMS = reply.Latency.Milliseconds()
+
+		// The judge grades the raw answer, like the checks. A routed answer is
+		// a fixed line, and an empty one has nothing to grade.
+		judgeReport := ""
+		if b.judge != nil && !routed && strings.TrimSpace(a.Spoken) != "" {
+			in, err := judgeInput(c, b.sources, a.Spoken)
+			if err != nil {
+				return err
+			}
+			rec := b.judge.Grade(ctx, in)
+			record.Judge = &rec
+			judgeReport = judgeLines(rec)
+
+			sum.addJudge(c.CaseID, rec)
+			switch {
+			case rec.Error != "":
+				judgeErrors++
+			case len(rec.Failed()) > 0:
+				judgeFlagged++
+			default:
+				judgeClean++
+			}
+		}
+
 		if err := runLog.Write(record); err != nil {
 			return fmt.Errorf("save run: %w", err)
 		}
@@ -177,13 +215,14 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			autofixLine = fmt.Sprintf("  ~ autofix: %s\n", strings.Join(applied, ", "))
 		}
 
-		fmt.Printf("provided: %s\ncited:    %s\nexpected: %s\n> %s\n%s%s%s  %s\n\n",
+		fmt.Printf("provided: %s\ncited:    %s\nexpected: %s\n> %s\n%s%s%s%s  %s\n\n",
 			joinOrNone(c.SourceIDs),
 			joinOrNone(a.Cited),
 			joinOrNone(c.Expect.ExpectedSources),
 			a.Spoken,
 			autofixLine,
 			problemLines(results),
+			judgeReport,
 			verdict,
 			usage,
 		)
@@ -194,6 +233,9 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 	}
 
 	fmt.Printf("%d passed / %d failed / %d errors / %d warnings\n", passed, failed, errored, warned)
+	if b.judge != nil {
+		fmt.Printf("judge (advisory): %d clean / %d flagged / %d errors\n", judgeClean, judgeFlagged, judgeErrors)
+	}
 	return nil
 }
 
@@ -201,10 +243,22 @@ func main() {
 	showPrompt := flag.Bool("print-prompt", false, "print the rendered system prompt and its version, then exit")
 	modelID := flag.String("model", "", "model ID from the registry (default: its default_model)")
 	runs := flag.Int("runs", 1, "run the whole case set this many times, one run file each")
+	calibrateJudge := flag.Bool("calibrate-judge", false, "grade the saved answers in "+calibrationPath+" with the judge and compare with the owner's verdicts; no witness calls")
+	judgeRepeat := flag.Int("judge-repeat", 1, "with -calibrate-judge, grade each saved answer this many times")
+	useJudge := flag.Bool("judge", false, "grade each answer with the registry's judge_model (one extra model call per case); with -print-prompt, print the judge prompt")
 	flag.Parse()
 
 	if *runs < 1 {
 		log.Fatalf("-runs must be at least 1, got %d", *runs)
+	}
+	if *judgeRepeat < 1 {
+		log.Fatalf("-judge-repeat must be at least 1, got %d", *judgeRepeat)
+	}
+	if *judgeRepeat != 1 && !*calibrateJudge {
+		log.Fatal("-judge-repeat only applies to -calibrate-judge")
+	}
+	if *calibrateJudge && (*modelID != "" || *runs != 1 || *showPrompt) {
+		log.Fatal("-calibrate-judge makes no witness calls: drop -model, -runs and -print-prompt")
 	}
 
 	ctx := context.Background()
@@ -220,8 +274,27 @@ func main() {
 
 	// Before llm.New, so it needs no API key.
 	if *showPrompt {
-		if err := printPrompt(os.Stdout, selected); err != nil {
+		text, version := selected.PromptText, selected.PromptVersion
+		if *useJudge {
+			if reg.JudgeModel == "" {
+				log.Fatal(errNoJudge)
+			}
+			text, version = reg.JudgePromptText, reg.JudgePromptVersion
+		}
+		if err := printPrompt(os.Stdout, text, version); err != nil {
 			log.Fatal(err)
+		}
+		return
+	}
+
+	// Before the witness client: calibration needs only the judge.
+	if *calibrateJudge {
+		agreed, err := calibrate(ctx, reg, selected, *judgeRepeat)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if !agreed {
+			os.Exit(1)
 		}
 		return
 	}
@@ -236,12 +309,24 @@ func main() {
 		log.Fatalf("create client: %v", err)
 	}
 
-	sources, err := sources.LoadSources("data/sources/sources-w1.jsonl")
+	// Built before any call, so a missing judge key fails early.
+	var j *judge.Judge
+	if *useJudge {
+		j, err = newJudge(reg)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if j.ModelID == model.ID {
+			fmt.Printf("warning: the judge and the witness are the same model (%s); it may share the witness's blind spots\n\n", model.ID)
+		}
+	}
+
+	sources, err := sources.LoadSources(sourcesPath)
 	if err != nil {
 		log.Fatalf("load witness sources: %v", err)
 	}
 
-	cases, err := evals.LoadCases("evals/cases.jsonl")
+	cases, err := evals.LoadCases(casesPath)
 	if err != nil {
 		log.Fatalf("load eval cases: %v", err)
 	}
@@ -260,6 +345,7 @@ func main() {
 		rules:   reg.Rules,
 		commit:  commit,
 		dirty:   dirty,
+		judge:   j,
 	}
 	start := time.Now() // shared by all run files of this batch
 	var sum summary
