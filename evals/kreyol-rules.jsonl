@@ -55,3 +55,8 @@
 {"avoid": "nom li", "prefer": ["non li"], "kind": "word", "auto_fix": true, "note": "French nom; Kreyòl non."}
 {"avoid": "frè yo ak zanmi yo", "prefer": ["frè ak zanmi li yo"], "kind": "grammar", "auto_fix": true}
 {"avoid": "jwiyen", "prefer": ["jen", "jiyè"], "kind": "word", "note": "Not a Kreyòl word: June is jen, July is jiyè. Use the month the source gives. Not auto-fixed."}
+{"avoid": "pou yo ini ak yo", "prefer": ["pou yo ini ak li"], "kind": "grammar", "note": "In the proclamation they unite with Toussaint ('à nous'): ini ak li (reported) or ini ak nou (quoted)."}
+{"avoid": "an Sen Domeng", "prefer": ["nan Sen Domeng"], "kind": "grammar", "note": "With Sen Domeng, use nan. (Not a general rule: 'an Frans' is correct.)"}
+{"avoid": "men koloni an te rete an Frans", "prefer": ["rete pati Lafrans"], "kind": "word", "note": "Status, not place: the colony stayed part of France; 'an Frans' means in France."}
+{"avoid_regex": "\\bkonnen pa (yo|tout moun|anpil moun)\\b", "prefer": ["yo te konnen"], "display": "Write \"yo te konnen non li\", not \"non li te konnen pa yo\"", "kind": "grammar", "note": "French passive calque (connu par eux). Make the people the subject."}
+{"avoid_regex": "\\bkonnen l(?: tou)? kòm\\b", "prefer": ["konnen l sou non"], "display": "Write \"yo te konnen l sou non Tousen Breda\", not \"yo te konnen l kòm Tousen Breda\"", "kind": "grammar", "note": "kòm here is a calque; use sou non before a name. Not auto-fixed: kòm before a role can be correct."}
