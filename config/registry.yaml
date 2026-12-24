@@ -91,10 +91,10 @@ witnesses:
     prompt: ../prompts/witness-2.md
     source_shelf: w2
     handoff_to: []            # w3 doesn't exist yet
-    handoff_era: "1915-1986"
-    handoff_lines:            # copied from prompts/witness-2.md, "Other witnesses"
-      ht: "Pou sa ki te pase apre okipasyon ameriken an te kòmanse, temwen ki vin apre a ka ranseye w sou sa."
-      fr: "Pour ce qui s'est passé après le début de l'occupation américaine, le témoin suivant peut vous renseigner."
-      en: "For what happened after the American occupation began, the next witness can tell you about it."
+    # handoff_era: "1915-1986"
+    # handoff_lines:            # copied from prompts/witness-2.md, "Other witnesses"
+    #   ht: "Pou sa ki te pase apre okipasyon ameriken an te kòmanse, temwen ki vin apre a ka ranseye w sou sa."
+    #   fr: "Pour ce qui s'est passé après le début de l'occupation américaine, le témoin suivant peut vous renseigner."
+    #   en: "For what happened after the American occupation began, the next witness can tell you about it."
     voice: kreyol-voice-b
     default_max_words: 110
