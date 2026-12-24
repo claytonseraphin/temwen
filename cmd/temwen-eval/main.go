@@ -125,6 +125,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 	passed, failed, errored, warned := 0, 0, 0, 0
 	// The judge's counts, apart: clean = no failed criterion and no error.
 	judgeClean, judgeFlagged, judgeErrors := 0, 0, 0
+	var witnessCache, judgeCache cacheTally // prompt-cache activity of this run
 
 	for _, c := range b.cases {
 		if c.Witness != b.witness.ID {
@@ -188,6 +189,9 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 		record.Checks = results
 		record.InputTokens = reply.InputTokens
 		record.OutputTokens = reply.OutputTokens
+		record.CacheWriteTokens = reply.CacheWriteTokens
+		record.CacheReadTokens = reply.CacheReadTokens
+		witnessCache.add(reply.CacheWriteTokens, reply.CacheReadTokens)
 		record.LatencyMS = reply.Latency.Milliseconds()
 
 		// The judge grades the raw answer, like the checks. A routed answer is
@@ -200,6 +204,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			}
 			rec := b.judge.Grade(ctx, in)
 			record.Judge = &rec
+			judgeCache.add(rec.CacheWriteTokens, rec.CacheReadTokens)
 			judgeReport = judgeLines(rec)
 
 			sum.addJudge(c.CaseID, rec)
@@ -230,7 +235,8 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			failed++
 		}
 
-		usage := fmt.Sprintf("(%d tokens out, %s)", reply.OutputTokens, reply.Latency.Round(100*time.Millisecond))
+		usage := fmt.Sprintf("(%d tokens out, %s%s)", reply.OutputTokens, reply.Latency.Round(100*time.Millisecond),
+			cacheUsage(reply.CacheWriteTokens, reply.CacheReadTokens))
 		if routed {
 			usage = "ROUTED"
 		}
@@ -260,6 +266,14 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 	fmt.Printf("%d passed / %d failed / %d errors / %d warnings\n", passed, failed, errored, warned)
 	if b.judge != nil {
 		fmt.Printf("judge (advisory): %d clean / %d flagged / %d errors\n", judgeClean, judgeFlagged, judgeErrors)
+	}
+	// Zero reads on a caching model means the system prompt changed between
+	// calls (or is under the model's minimum cacheable length).
+	if caches(b.model) || witnessCache != (cacheTally{}) {
+		fmt.Printf("witness cache: %s\n", witnessCache)
+	}
+	if b.judge != nil {
+		fmt.Printf("judge cache: %s\n", judgeCache)
 	}
 	return nil
 }

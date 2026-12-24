@@ -35,7 +35,7 @@ func TestGrade(t *testing.T) {
 	}{
 		{
 			name:       "parsed verdicts",
-			model:      &fakeModel{reply: llm.Reply{Content: reply("na"), FinishReason: "stop", InputTokens: 900, OutputTokens: 120, Latency: 2500 * time.Millisecond}},
+			model:      &fakeModel{reply: llm.Reply{Content: reply("na"), FinishReason: "stop", InputTokens: 900, OutputTokens: 120, CacheWriteTokens: 30, CacheReadTokens: 2840, Latency: 2500 * time.Millisecond}},
 			wantFailed: nil,
 		},
 		{
@@ -94,8 +94,10 @@ func TestGrade(t *testing.T) {
 			if len(rec.Criteria) != len(Criteria()) {
 				t.Errorf("got %d criteria, want %d", len(rec.Criteria), len(Criteria()))
 			}
-			if rec.InputTokens != 900 || rec.OutputTokens != 120 || rec.LatencyMS != 2500 {
-				t.Errorf("usage = %d, %d, %d ms, want 900, 120, 2500", rec.InputTokens, rec.OutputTokens, rec.LatencyMS)
+			if rec.InputTokens != 900 || rec.OutputTokens != 120 || rec.LatencyMS != 2500 ||
+				rec.CacheWriteTokens != 30 || rec.CacheReadTokens != 2840 {
+				t.Errorf("usage = %d, %d, %d ms, cache %d/%d, want 900, 120, 2500 ms, cache 30/2840",
+					rec.InputTokens, rec.OutputTokens, rec.LatencyMS, rec.CacheWriteTokens, rec.CacheReadTokens)
 			}
 			if len(rec.Failed()) != len(tt.wantFailed) {
 				t.Errorf("Failed() = %+v, want %v", rec.Failed(), tt.wantFailed)

@@ -25,11 +25,15 @@ type RunRecord struct {
 	Cited          []string      `json:"cited"`
 	Handoff        string        `json:"handoff"`
 	Checks         []CheckResult `json:"checks"`
-	InputTokens    int           `json:"input_tokens"`
+	InputTokens    int           `json:"input_tokens"` // with caching: the uncached part of the prompt only
 	OutputTokens   int           `json:"output_tokens"`
-	LatencyMS      int64         `json:"latency_ms"`
-	Routed         bool          `json:"routed"`          // answered by RouteByYear, without a model call
-	Error          string        `json:"error,omitempty"` // set when the model call failed
+	// CacheWriteTokens and CacheReadTokens are the prompt tokens written to
+	// and read from the prompt cache (0 without caching).
+	CacheWriteTokens int    `json:"cache_write_tokens"`
+	CacheReadTokens  int    `json:"cache_read_tokens"`
+	LatencyMS        int64  `json:"latency_ms"`
+	Routed           bool   `json:"routed"`          // answered by RouteByYear, without a model call
+	Error            string `json:"error,omitempty"` // set when the model call failed
 	// Judge is the judge's grading, present only when the run used -judge and
 	// the case was judged (not routed, not errored, not empty).
 	Judge *judge.Record `json:"judge,omitempty"`

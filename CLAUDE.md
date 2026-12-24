@@ -81,7 +81,7 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 ## Models (`config/registry.yaml`)
 
 - `openai-compatible` (mlx_lm.server, Ollama, LM Studio): requires `url`. `model` may be empty — then it is omitted and the server uses its loaded model.
-- `anthropic`: requires `model` and `api_key_env` (the **name** of the env var); `url` defaults to the Messages API. The key is read in `NewAnthropicClient`, not at load time. System messages go in the top-level `system` field; only `text` content blocks are read; `end_turn`/`stop_sequence` → `stop`, `max_tokens` → `length`.
+- `anthropic`: requires `model` and `api_key_env` (the **name** of the env var); `url` defaults to the Messages API. The key is read in `NewAnthropicClient`, not at load time. System messages go in the top-level `system` field as one text block with `cache_control: ephemeral` (prompt caching; `cache: false` on the model turns it off; nothing variable may go in the system prompt, or the cache never hits); cache tokens are saved as `cache_write_tokens`/`cache_read_tokens`; only `text` content blocks are read; `end_turn`/`stop_sequence` → `stop`, `max_tokens` → `length`.
 - `extra` is merged into the request body as-is for model-specific options.
 - **Thinking stays disabled for witness turns by default**: it counts toward `max_tokens` and can leave no room for the answer:
   - Qwen: `extra: {chat_template_kwargs: {enable_thinking: false}}`

@@ -188,6 +188,14 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 
 - **Where:** `internal/judge/`, `prompts/judge.md`.
 
+### 4.16 Prompt caching (Anthropic)
+- **Problem:** the system prompt (persona, rules, rendered glossary and Kreyòl rules) is the same on every call of a run, yet it was paid in full on every witness and judge call.
+- **Solution:** the Anthropic client sends the system prompt as one text block with `cache_control: {type: ephemeral}`. The first call writes it to the cache (1.25× input price); every later call within 5 minutes reads it (about 0.1× on Haiku 5.5, 0.05× on Opus 5.5), and each hit refreshes the 5 minutes, so a full run and `-runs 3` stay cached. Only the user message (LANGUAGE, sources, question) is paid in full. The witness and the judge share the client, so both are cached, each in its own cache (caches are per model).
+- **Visible:** `cache_write_tokens` and `cache_read_tokens` are saved in the run file next to the token counts, for the witness and for the judge (`input_tokens` is then only the uncached part). A case's line shows `cache write N` or `cache read N`, and each run ends with `witness cache: 1 write (… tokens), 8 reads (… tokens)` and, with `-judge`, a `judge cache:` line.
+- **Off switch:** `cache: false` on a model in the registry; on by default for `anthropic`, and a load error on other providers. The OpenAI-compatible client (Ollama, mlx) is unchanged.
+- **Notes:** any glossary, rule or prompt change makes a new prompt and so one new cache write; that is expected. **Zero reads** across a run on a caching model means something in the system block changes between calls (a date, a case ID, sources): only fixed text may go there. Prompts under the model's minimum cacheable length (512 tokens on Haiku 5.5 and Opus 5.5) silently don't cache. Changing the model's thinking or effort settings also starts a new cache.
+- **Where:** `internal/llm/anthropic.go` (`requestBody`), `internal/config` (`Model.Cache`), `cmd/temwen-eval/cache.go`.
+
 ---
 
 ## 5. Model strategy
@@ -244,3 +252,4 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 | A handoff target may have no witness yet | w2 hands off to w3 with `HANDOFF: 1915-1986` now, so the behavior is already right and tested when w3 arrives |
 | An in-era year in the question blocks routing | a question spanning two eras would otherwise be passed back and forth between witnesses |
 | One case file and one source file per witness, picked by `-witness` | each witness is run and measured on its own; the file names follow from the registry, so adding a witness needs no code change |
+| Cache only the system prompt, on by default for Anthropic models | it is the only part that repeats on every call; the user message changes, so caching it would pay the write premium for nothing |
