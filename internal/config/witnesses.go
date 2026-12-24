@@ -147,6 +147,15 @@ type Model struct {
 	Temperature *float64       `yaml:"temperature"`
 	Timeout     Duration       `yaml:"timeout"`
 	Extra       map[string]any `yaml:"extra"`
+	// Cache turns prompt caching of the system prompt on or off. Anthropic
+	// only; nil means on.
+	Cache *bool `yaml:"cache"`
+}
+
+// CacheEnabled reports whether the system prompt is cached: on unless cache
+// is set to false.
+func (m Model) CacheEnabled() bool {
+	return m.Cache == nil || *m.Cache
 }
 
 func ReadPrompt(path string) (string, error) {
@@ -341,6 +350,10 @@ func (reg *Registry) validateModels() error {
 			if err := validateThinkingBudget(id, m); err != nil {
 				return err
 			}
+		}
+
+		if m.Cache != nil && m.Provider != "anthropic" {
+			return fmt.Errorf("model %s: cache only applies to provider \"anthropic\"", id)
 		}
 
 		if m.MaxTokens <= 0 {

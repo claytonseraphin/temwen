@@ -237,6 +237,22 @@ func TestValidateModels(t *testing.T) {
 			},
 		},
 		{
+			name:         "cache off on an anthropic model",
+			defaultModel: "claude-haiku",
+			models: map[string]Model{"claude-haiku": {
+				Provider: "anthropic", Model: "claude-haiku-5-5",
+				APIKeyEnv: "ANTHROPIC_API_KEY", MaxTokens: 250, Cache: new(bool),
+			}},
+		},
+		{
+			name:         "cache on a local model",
+			defaultModel: "qwen-local",
+			models: map[string]Model{"qwen-local": {
+				Provider: "openai-compatible", URL: qwen.URL, MaxTokens: 250, Cache: new(bool),
+			}},
+			wantErr: `model qwen-local: cache only applies to provider "anthropic"`,
+		},
+		{
 			name:         "default model missing",
 			defaultModel: "qwen-loca",
 			models:       map[string]Model{"qwen-local": qwen},
@@ -358,5 +374,17 @@ func TestHandoffLinesFor(t *testing.T) {
 				t.Errorf("For(%q) = %q, %v, want %q, %v", tt.lang, got, ok, tt.want, tt.wantOK)
 			}
 		})
+	}
+}
+
+func TestModelCacheEnabled(t *testing.T) {
+	on, off := true, false
+	for _, tt := range []struct {
+		cache *bool
+		want  bool
+	}{{nil, true}, {&on, true}, {&off, false}} {
+		if got := (Model{Cache: tt.cache}).CacheEnabled(); got != tt.want {
+			t.Errorf("CacheEnabled() with cache %v = %v, want %v", tt.cache, got, tt.want)
+		}
 	}
 }

@@ -16,9 +16,13 @@ type Message struct {
 type Reply struct {
 	Content      string
 	FinishReason string
-	InputTokens  int
+	InputTokens  int // with caching: the uncached part of the prompt only
 	OutputTokens int
-	Latency      time.Duration
+	// CacheWriteTokens and CacheReadTokens are the prompt tokens written to
+	// and read from the prompt cache (Anthropic only; 0 otherwise).
+	CacheWriteTokens int
+	CacheReadTokens  int
+	Latency          time.Duration
 }
 
 type ChatModel interface {
