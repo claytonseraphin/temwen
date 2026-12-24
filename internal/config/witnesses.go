@@ -62,23 +62,48 @@ type Era struct {
 }
 
 type Witness struct {
-	ID          string   `yaml:"-"`
-	Name        string   `yaml:"name"`
-	Era         Era      `yaml:"era"`
-	Prompt      string   `yaml:"prompt"`
-	SourceShelf string   `yaml:"source_shelf"`
-	HandoffTo   []string `yaml:"handoff_to"`
-	// HandoffEra is written after "HANDOFF:" when this witness hands off,
-	// e.g. "1804-1915".
-	HandoffEra   string       `yaml:"handoff_era"`
-	HandoffLines HandoffLines `yaml:"handoff_lines"`
-	Voice        string       `yaml:"voice"`
+	ID          string `yaml:"-"`
+	Name        string `yaml:"name"`
+	Era         Era    `yaml:"era"`
+	Prompt      string `yaml:"prompt"`
+	SourceShelf string `yaml:"source_shelf"`
+	// Handoff holds the witnesses this one hands off to, keyed by target
+	// witness ID. A target may have no witness in the registry yet (w3 while
+	// it is being built): the handoff still happens.
+	Handoff map[string]Handoff `yaml:"handoff"`
+	Voice   string             `yaml:"voice"`
 	// DefaultMaxWords is this witness's spoken_length limit, used when a case
 	// sets no max_words. A pointer, so an explicit 0 is an error rather than
 	// "not set".
 	DefaultMaxWords *int   `yaml:"default_max_words"`
 	PromptText      string `yaml:"-"`
 	PromptVersion   string `yaml:"-"`
+}
+
+// Handoff directions: a question about a year before the era start goes to
+// the earlier witness, a year at or after the era end to the later one.
+const (
+	Earlier = "earlier"
+	Later   = "later"
+)
+
+// Handoff is one handoff target: which side of the era it covers, the era
+// written after "HANDOFF:" (e.g. "1804-1915"), and the line spoken.
+type Handoff struct {
+	Direction string       `yaml:"direction"`
+	Era       string       `yaml:"era"`
+	Lines     HandoffLines `yaml:"lines"`
+}
+
+// HandoffTo returns the handoff on side dir (Earlier or Later) and its target
+// witness ID. ok is false when the witness has no handoff on that side.
+func (w Witness) HandoffTo(dir string) (target string, h Handoff, ok bool) {
+	for id, h := range w.Handoff {
+		if h.Direction == dir {
+			return id, h, true
+		}
+	}
+	return "", Handoff{}, false
 }
 
 // HandoffLines is what a witness says when it hands off, one line per
@@ -110,11 +135,6 @@ func (w Witness) MaxWords() int {
 		return 0
 	}
 	return *w.DefaultMaxWords
-}
-
-// isZero reports whether no handoff line is set.
-func (h HandoffLines) isZero() bool {
-	return h == HandoffLines{}
 }
 
 type Model struct {
@@ -183,33 +203,63 @@ func (reg *Registry) validate() error {
 			return fmt.Errorf("witness %s: default_max_words must be greater than 0, got %d", id, *w.DefaultMaxWords)
 		}
 
-		for _, target := range w.HandoffTo {
-			if target == id {
-				return fmt.Errorf("witness %s: cannot hand off to itself", id)
-			}
-			if _, ok := reg.Witnesses[target]; !ok {
-				return fmt.Errorf("witness %s: handoff_to %q is not a known witness", id, target)
-			}
-		}
-
-		// A witness that hands off needs the words to do it, in every
-		// language; one that cannot hand off must not carry unused lines.
-		if len(w.HandoffTo) == 0 {
-			if w.HandoffEra != "" || !w.HandoffLines.isZero() {
-				return fmt.Errorf("witness %s: handoff_era and handoff_lines need a handoff_to target", id)
-			}
-			continue
-		}
-		if w.HandoffEra == "" {
-			return fmt.Errorf("witness %s: handoff_era is required with handoff_to", id)
-		}
-		for _, lang := range []string{"ht", "fr", "en"} {
-			if _, ok := w.HandoffLines.For(lang); !ok {
-				return fmt.Errorf("witness %s: handoff_lines.%s is required with handoff_to", id, lang)
-			}
+		if err := reg.validateHandoffs(id, w); err != nil {
+			return err
 		}
 	}
 
+	return nil
+}
+
+// validateHandoffs checks witness id's handoffs: no handoff to itself, a known
+// direction with at most one target per side, an era and a line in every
+// language, and an era bound on that side to route from. When the target
+// witness exists, its era must lie on the side the direction says.
+func (reg *Registry) validateHandoffs(id string, w Witness) error {
+	seen := make(map[string]string) // direction → target
+	for target, h := range w.Handoff {
+		if target == id {
+			return fmt.Errorf("witness %s: cannot hand off to itself", id)
+		}
+		switch h.Direction {
+		case Earlier:
+			if w.Era.Start.IsZero() {
+				return fmt.Errorf("witness %s: handoff %s is earlier but the era has no start", id, target)
+			}
+		case Later:
+			if w.Era.End.IsZero() {
+				return fmt.Errorf("witness %s: handoff %s is later but the era has no end", id, target)
+			}
+		default:
+			return fmt.Errorf("witness %s: handoff %s: direction must be %q or %q, got %q", id, target, Earlier, Later, h.Direction)
+		}
+		if other, ok := seen[h.Direction]; ok {
+			return fmt.Errorf("witness %s: handoffs %s and %s are both %s", id, min(other, target), max(other, target), h.Direction)
+		}
+		seen[h.Direction] = target
+
+		if h.Era == "" {
+			return fmt.Errorf("witness %s: handoff %s: era is required", id, target)
+		}
+		for _, lang := range []string{"ht", "fr", "en"} {
+			if _, ok := h.Lines.For(lang); !ok {
+				return fmt.Errorf("witness %s: handoff %s: lines.%s is required", id, target, lang)
+			}
+		}
+
+		t, ok := reg.Witnesses[target]
+		if !ok {
+			continue // a witness still to come, such as w3
+		}
+		// An era with no end runs to today, and one with no start runs from
+		// the beginning, so neither can lie wholly on the other side.
+		if h.Direction == Earlier && (t.Era.End.IsZero() || t.Era.End.After(w.Era.Start.Time)) {
+			return fmt.Errorf("witness %s: handoff %s is earlier but %s's era ends after %s's starts", id, target, target, id)
+		}
+		if h.Direction == Later && (t.Era.Start.IsZero() || t.Era.Start.Before(w.Era.End.Time)) {
+			return fmt.Errorf("witness %s: handoff %s is later but %s's era starts before %s's ends", id, target, target, id)
+		}
+	}
 	return nil
 }
 

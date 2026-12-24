@@ -28,7 +28,7 @@ listener question (voice → text, later)
  LANGUAGE line (ht / fr / en)  ← from speech-to-text later; from the case in evals
         │
         ▼
- Year router ── year ≥ era end? ──► handoff line + HANDOFF: <era>   (no model call)
+ Year router ── year outside the era, none inside? ──► target's handoff line + HANDOFF: <era>   (no model call)
         │ no
         ▼
  Witness prompt (persona, rules, glossary, Kreyòl rules)
@@ -78,7 +78,8 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 
 ### 4.1 Registry
 - **Problem:** witnesses, models and paths change often; hard-coding them meant recompiling, and typos failed silently.
-- **Solution:** one YAML registry, **strictly decoded** (unknown keys are errors) and validated at load: providers, handoff targets, `handoff_era` and `handoff_lines` for witnesses that hand off, `max_tokens` above any thinking budget, `default_max_words > 0`. Paths are relative to the registry file.
+- **Solution:** one YAML registry, **strictly decoded** (unknown keys are errors) and validated at load: providers, handoffs, `max_tokens` above any thinking budget, `default_max_words > 0`. Paths are relative to the registry file.
+- **Handoffs** are keyed by target witness: `handoff: {w1: {direction: earlier, era: "to-1804", lines: {ht, fr, en}}, w3: {direction: later, era: "1915-1986", lines: …}}`. Validation: no handoff to itself; `direction` is `earlier` or `later`, at most one target per side; `era` and all three lines required; the witness's era has a start (for `earlier`) or an end (for `later`) to route from; when the target witness exists, its era lies wholly on that side. A target with no witness yet (w3 while w2 is built) is allowed, so the handoff is already right and tested before the next witness exists; the orchestrator will later say it isn't available yet.
 - **Where:** `config/registry.yaml`, `internal/config/witnesses.go`.
 
 ### 4.2 Prompt rendering and versioning
@@ -109,7 +110,8 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 
 ### 4.7 Year router
 - **Problem:** the out-of-era question about the 1825 debt flipped between a handoff and a refusal for days, whatever the prompt said.
-- **Solution:** before calling the model, `RouteByYear` looks for a year at or after the witness's era end; if found, the harness returns the handoff line from the registry and `HANDOFF: <era>` itself: zero tokens, zero latency, always right. The prompt's handoff stays as the fallback for questions without a year.
+- **Solution:** before calling the model, `RouteByYear` looks at the years in the question. A year before the era's start year goes to the `earlier` handoff, a year at or after its end year to the `later` one (end exclusive by year: w2's end of 1915-07-28 routes 1915). The harness then returns that target's line and `HANDOFF: <era>` itself: zero tokens, zero latency, always right. The prompt's handoff stays as the fallback for questions without a year.
+- **A year inside the era wins:** a question naming any in-era year is never routed, even if it also names another era's year ("ant 1791 ak 1825"). Otherwise w1 would send it to w2 and w2 back to w1. Without an in-era year, the first year that has a handoff on its side picks the target.
 - **Notes:** any 4-digit number counts as a year ("2000 sòlda" would be routed). The real orchestrator will route on meaning; this is the first piece of it.
 - **Where:** `internal/witness/route.go`, `cmd/temwen-eval/route.go`.
 
@@ -211,7 +213,7 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 ### Adding a witness
 1. Gather full public-domain sources; write notes as dated chronologies.
 2. Write the prompt from the lessons doc; no persona details, no examples, one rule per behavior.
-3. Registry entry with era, `handoff_to`, `handoff_era`, `handoff_lines`, `default_max_words`; routing both ways with the neighboring witnesses.
+3. Registry entry with era, `handoff` (one entry per neighboring witness, with `direction`, `era` and `lines`), `default_max_words`; add the new witness to its neighbors' handoffs too.
 4. Cases: person, document, in-era refusal, out-of-era handoff, each language.
 5. Judge calibration items for the new kinds of errors.
 
@@ -237,3 +239,6 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 | Haiku-think for listeners; Gemma/Qwen fine-tuned later | quality now, own model later |
 | Era end dates are exclusive | 1 January 1804 belongs to Witness 2 |
 | Sources carry an optional `perspective`, rendered into the `<source>` block | the model and the judge must know whose view a source gives (Ardouin's elite view, a satirical novel), to say "accounts differ" and not tell a novel as fact |
+| Handoffs keyed by target witness, with an explicit `direction` | one witness hands off both ways; the direction can't be inferred for a target that has no witness (or era) yet |
+| A handoff target may have no witness yet | w2 hands off to w3 with `HANDOFF: 1915-1986` now, so the behavior is already right and tested when w3 arrives |
+| An in-era year in the question blocks routing | a question spanning two eras would otherwise be passed back and forth between witnesses |

@@ -77,12 +77,14 @@ witnesses:
     era: { start: null, end: "1804-01-01" }
     prompt: ../prompts/witness-1.md
     source_shelf: w1          # matches the `era` tag on chunks in Postgres
-    handoff_to: [w2]
-    handoff_era: "1804-1915"  # written after HANDOFF: in a handoff answer
-    handoff_lines:            # copied from prompts/witness-1.md, "Other witnesses"
-      ht: "Pou sa ki te pase apre endepandans peyi a, pwochen temwen an ka ranseye w sou sa."
-      fr: "Pour ce qui s'est passé après l'indépendance du pays, le prochain témoin pourra vous renseigner."
-      en: "For what happened after the country's independence, the next witness can tell you."
+    handoff:                  # keyed by target witness; lines copied from prompts/witness-1.md, "Other witnesses"
+      w2:
+        direction: later      # years at or after the era end
+        era: "1804-1915"      # written after HANDOFF: in a handoff answer
+        lines:
+          ht: "Pou sa ki te pase apre endepandans peyi a, pwochen temwen an ka ranseye w sou sa."
+          fr: "Pour ce qui s'est passé après l'indépendance du pays, le prochain témoin pourra vous renseigner."
+          en: "For what happened after the country's independence, the next witness can tell you."
     voice: kreyol-voice-a
     default_max_words: 110
   w2:
@@ -90,11 +92,20 @@ witnesses:
     era: { start: "1804-01-01", end: "1915-07-28" }
     prompt: ../prompts/witness-2.md
     source_shelf: w2
-    handoff_to: []            # w3 doesn't exist yet
-    # handoff_era: "1915-1986"
-    # handoff_lines:            # copied from prompts/witness-2.md, "Other witnesses"
-    #   ht: "Pou sa ki te pase apre okipasyon ameriken an te kòmanse, temwen ki vin apre a ka ranseye w sou sa."
-    #   fr: "Pour ce qui s'est passé après le début de l'occupation américaine, le témoin suivant peut vous renseigner."
-    #   en: "For what happened after the American occupation began, the next witness can tell you about it."
+    handoff:                  # lines copied from prompts/witness-2.md, "Other witnesses"
+      w1:
+        direction: earlier    # years before the era start
+        era: "to-1804"
+        lines:
+          ht: "Pou sa ki te pase anvan endepandans lan, temwen anvan an ka ranseye w sou sa."
+          fr: "Pour ce qui s'est passé avant l'indépendance, le témoin précédent peut vous renseigner."
+          en: "For what happened before independence, the earlier witness can tell you about it."
+      w3:                     # no witness yet: still handed off; the orchestrator will say it isn't available
+        direction: later
+        era: "1915-1986"
+        lines:
+          ht: "Pou sa ki te pase apre okipasyon ameriken an te kòmanse, temwen ki vin apre a ka ranseye w sou sa."
+          fr: "Pour ce qui s'est passé après le début de l'occupation américaine, le témoin suivant peut vous renseigner."
+          en: "For what happened after the American occupation began, the next witness can tell you about it."
     voice: kreyol-voice-b
     default_max_words: 110

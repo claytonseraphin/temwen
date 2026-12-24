@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoad(t *testing.T) {
@@ -85,39 +86,60 @@ witnesses:
 
 func TestValidate(t *testing.T) {
 	lines := HandoffLines{HT: "ht line", FR: "fr line", EN: "en line"}
+	date := func(y int) Date { return Date{time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC)} }
+	w1Era := Era{End: date(1804)}
+	w2Era := Era{Start: date(1804), End: date(1915)}
+	later := func(era string) Handoff { return Handoff{Direction: Later, Era: era, Lines: lines} }
+	earlier := func(era string) Handoff { return Handoff{Direction: Earlier, Era: era, Lines: lines} }
 
 	tests := []struct {
 		name      string
 		witnesses map[string]Witness
 		wantErr   string
 	}{
-		{"valid handoff", map[string]Witness{
-			"w1": {HandoffTo: []string{"w2"}, HandoffEra: "1804-1915", HandoffLines: lines},
-			"w2": {HandoffTo: []string{"w1"}, HandoffEra: "-1804", HandoffLines: lines},
+		{"valid handoffs both ways", map[string]Witness{
+			"w1": {Era: w1Era, Handoff: map[string]Handoff{"w2": later("1804-1915")}},
+			"w2": {Era: w2Era, Handoff: map[string]Handoff{"w1": earlier("to-1804"), "w3": later("1915-1986")}},
 		}, ""},
-		{"no handoff, no lines", map[string]Witness{
+		{"no handoff", map[string]Witness{
 			"w1": {},
 		}, ""},
-		{"unknown target", map[string]Witness{
-			"w1": {HandoffTo: []string{"w2"}, HandoffEra: "1804-1915", HandoffLines: lines},
-		}, `handoff_to "w2" is not a known witness`},
+		{"target with no witness yet", map[string]Witness{
+			"w2": {Era: w2Era, Handoff: map[string]Handoff{"w3": later("1915-1986")}},
+		}, ""},
 		{"hands off to itself", map[string]Witness{
-			"w1": {HandoffTo: []string{"w1"}, HandoffEra: "1804-1915", HandoffLines: lines},
-		}, "cannot hand off to itself"},
+			"w1": {Era: w1Era, Handoff: map[string]Handoff{"w1": later("1804-1915")}},
+		}, "witness w1: cannot hand off to itself"},
+		{"unknown direction", map[string]Witness{
+			"w1": {Era: w1Era, Handoff: map[string]Handoff{"w2": {Direction: "after", Era: "1804-1915", Lines: lines}}},
+		}, `witness w1: handoff w2: direction must be "earlier" or "later", got "after"`},
+		{"missing direction", map[string]Witness{
+			"w1": {Era: w1Era, Handoff: map[string]Handoff{"w2": {Era: "1804-1915", Lines: lines}}},
+		}, `witness w1: handoff w2: direction must be "earlier" or "later", got ""`},
+		{"two targets on one side", map[string]Witness{
+			"w2": {Era: w2Era, Handoff: map[string]Handoff{"w3": later("1915-1986"), "w4": later("1986-")}},
+		}, "witness w2: handoffs w3 and w4 are both later"},
 		{"handoff without era", map[string]Witness{
-			"w1": {HandoffTo: []string{"w2"}, HandoffLines: lines},
-			"w2": {},
-		}, "witness w1: handoff_era is required"},
+			"w1": {Era: w1Era, Handoff: map[string]Handoff{"w2": {Direction: Later, Lines: lines}}},
+		}, "witness w1: handoff w2: era is required"},
 		{"handoff missing a language", map[string]Witness{
-			"w1": {HandoffTo: []string{"w2"}, HandoffEra: "1804-1915", HandoffLines: HandoffLines{HT: "ht", EN: "en"}},
-			"w2": {},
-		}, "witness w1: handoff_lines.fr is required"},
-		{"lines without handoff_to", map[string]Witness{
-			"w1": {HandoffLines: HandoffLines{HT: "ht"}},
-		}, "witness w1: handoff_era and handoff_lines need a handoff_to target"},
-		{"era without handoff_to", map[string]Witness{
-			"w1": {HandoffEra: "1804-1915"},
-		}, "witness w1: handoff_era and handoff_lines need a handoff_to target"},
+			"w1": {Era: w1Era, Handoff: map[string]Handoff{"w2": {Direction: Later, Era: "1804-1915", Lines: HandoffLines{HT: "ht", EN: "en"}}}},
+		}, "witness w1: handoff w2: lines.fr is required"},
+		{"earlier with no era start", map[string]Witness{
+			"w1": {Era: w1Era, Handoff: map[string]Handoff{"w0": earlier("to-1492")}},
+		}, "witness w1: handoff w0 is earlier but the era has no start"},
+		{"later with no era end", map[string]Witness{
+			"w4": {Era: Era{Start: date(1986)}, Handoff: map[string]Handoff{"w5": later("2030-")}},
+		}, "witness w4: handoff w5 is later but the era has no end"},
+		{"earlier target is actually later", map[string]Witness{
+			"w1": {Era: w1Era},
+			"w2": {Era: w2Era, Handoff: map[string]Handoff{"w3": earlier("x")}},
+			"w3": {Era: Era{Start: date(1915), End: date(1986)}},
+		}, "witness w2: handoff w3 is earlier but w3's era ends after w2's starts"},
+		{"later target is actually earlier", map[string]Witness{
+			"w1": {Era: w1Era},
+			"w2": {Era: w2Era, Handoff: map[string]Handoff{"w1": later("x")}},
+		}, "witness w2: handoff w1 is later but w1's era starts before w2's ends"},
 	}
 
 	for _, tt := range tests {

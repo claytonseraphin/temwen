@@ -124,13 +124,13 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			GitDirty:      b.dirty,
 		}
 
-		// A question about a later era is handed off without asking the model.
-		routed := witness.RouteByYear(c.Question, b.witness)
+		// A question about another era is handed off without asking the model.
+		target, handoff, routed := witness.RouteByYear(c.Question, b.witness)
 		record.Routed = routed
 
 		var reply llm.Reply
 		if routed {
-			reply, err = routedReply(b.witness, c.Lang)
+			reply, err = routedReply(b.witness.ID, target, handoff, c.Lang)
 			if err != nil {
 				return fmt.Errorf("case %s: %w", c.CaseID, err)
 			}
