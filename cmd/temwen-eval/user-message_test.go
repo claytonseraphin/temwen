@@ -12,6 +12,7 @@ func TestUserMessage(t *testing.T) {
 	srcs := map[string]sources.Source{
 		"s-1": {ID: "s-1", Title: "First", Date: "1801", Type: "primary", Text: "Text one."},
 		"s-2": {ID: "s-2", Title: "Second", Date: "1802", Type: "notes", Text: "Text two."},
+		"s-3": {ID: "s-3", Title: "Third", Date: "1853", Type: "notes", Perspective: "elite view", Text: "Text three."},
 	}
 
 	tests := []struct {
@@ -31,6 +32,13 @@ func TestUserMessage(t *testing.T) {
 				"<source id=\"s-2\" title=\"Second\" date=\"1802\" type=\"notes\">\nText two.\n</source>\n\n" +
 				"<source id=\"s-1\" title=\"First\" date=\"1801\" type=\"primary\">\nText one.\n</source>\n\n" +
 				"\nQUESTION: Qui ?",
+		},
+		{
+			name: "source with a perspective",
+			c:    evals.Case{Lang: "en", Question: "Who?", SourceIDs: []string{"s-3"}},
+			want: "LANGUAGE: en\nSOURCES:\n" +
+				"<source id=\"s-3\" title=\"Third\" date=\"1853\" type=\"notes\" perspective=\"elite view\">\nText three.\n</source>\n\n" +
+				"\nQUESTION: Who?",
 		},
 	}
 

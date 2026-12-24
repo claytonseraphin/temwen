@@ -93,7 +93,7 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 
 ### 4.4 Sources
 - **Problem:** truncated sources (ending in `...`) made the model "ignore" facts it never received; prose sources led models to skip dated events (1794 was dropped again and again).
-- **Solution:** sources are stored whole, one JSON object per line with `id`, `shelf`, `title`, `date`, `type`, `lang`, `rights`, `text`. Project notes are written as a **dated chronology** ("1791: … 1794: …"), which made timelines far more complete.
+- **Solution:** sources are stored whole, one JSON object per line with `id`, `shelf`, `title`, `date`, `type` (primary, scholarship, notes, literature, image), `lang`, `rights`, optional `perspective`, `text`. `sources.Block` renders each one as the `<source>` block that both the witness and the judge read, with a `perspective="…"` attribute only when it is set. Project notes are written as a **dated chronology** ("1791: … 1794: …"), which made timelines far more complete.
 - **Notes:** a fact is only sayable if a source says it. When a true fact is missing (the British, the appointed assembly), it is added to the source, with its basis, not tolerated from the model's memory.
 - **Where:** `data/sources/sources-w1.jsonl`, `internal/sources`.
 
@@ -236,3 +236,4 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 | Judge is advisory and calibrated against the owner | the owner is the authority; trust is measured |
 | Haiku-think for listeners; Gemma/Qwen fine-tuned later | quality now, own model later |
 | Era end dates are exclusive | 1 January 1804 belongs to Witness 2 |
+| Sources carry an optional `perspective`, rendered into the `<source>` block | the model and the judge must know whose view a source gives (Ardouin's elite view, a satirical novel), to say "accounts differ" and not tell a novel as fact |
