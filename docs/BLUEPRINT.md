@@ -56,7 +56,7 @@ listener question (voice → text, later)
 
 | Path | What it holds |
 |---|---|
-| `cmd/temwen-eval/` | The eval runner (flags, per-case loop, report, summary, calibration) |
+| `cmd/temwen-eval/` | The eval runner (flags, per-case loop, report, summary, calibration); `-witness` picks the witness and its data files |
 | `internal/config/` | Registry loading, prompt rendering and versioning, validation |
 | `internal/llm/` | Model clients behind the `ChatModel` interface (OpenAI-compatible, Anthropic) |
 | `internal/witness/` | `ParseAnswer`, `RouteByYear` |
@@ -67,7 +67,7 @@ listener question (voice → text, later)
 | `config/registry.yaml` | Witnesses, models, judge, paths |
 | `prompts/` | `witness-1.md`, `witness-2.md`, `judge.md` |
 | `data/glossary.jsonl`, `data/sources/` | Shared glossary; sources per witness shelf |
-| `evals/` | `cases.jsonl`, `kreyol-rules.jsonl`, `reviews.jsonl`, `judge-calibration.jsonl`, `runs/` (gitignored) |
+| `evals/` | `cases-<witness>.jsonl` (`cases-w1.jsonl`, `cases-w2.jsonl`), `kreyol-rules.jsonl`, `reviews.jsonl`, `judge-calibration.jsonl`, `runs/` (gitignored) |
 | `CLAUDE.md` | Rules for AI coding assistants working in the repo |
 
 ---
@@ -96,7 +96,7 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 - **Problem:** truncated sources (ending in `...`) made the model "ignore" facts it never received; prose sources led models to skip dated events (1794 was dropped again and again).
 - **Solution:** sources are stored whole, one JSON object per line with `id`, `shelf`, `title`, `date`, `type` (primary, scholarship, notes, literature, image), `lang`, `rights`, optional `perspective`, `text`. `sources.Block` renders each one as the `<source>` block that both the witness and the judge read, with a `perspective="…"` attribute only when it is set. Project notes are written as a **dated chronology** ("1791: … 1794: …"), which made timelines far more complete.
 - **Notes:** a fact is only sayable if a source says it. When a true fact is missing (the British, the appointed assembly), it is added to the source, with its basis, not tolerated from the model's memory.
-- **Where:** `data/sources/sources-w1.jsonl`, `internal/sources`.
+- **Where:** `data/sources/sources-<shelf>.jsonl` (one file per witness shelf: `sources-w1.jsonl`, `sources-w2.jsonl`), `internal/sources`.
 
 ### 4.5 Glossary
 - **Problem:** models copied French spellings from sources (Bréda, Repiblik Fransè) or invented forms.
@@ -162,9 +162,10 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 - **Notes:** `max_tokens` is a safety ceiling, not a length control.
 
 ### 4.14 Cases, reviews, run files
-- **Cases** (`evals/cases.jsonl`): question, `lang`, `question_type` (`person` or empty), `source_ids`, `reference_answers`, and `expect` (required/banned phrases, expected/allowed sources, `max_words`, `should_handoff`, `no_numbers`). Strictly decoded: a misplaced field is an error with its line number.
+- **Cases** (`evals/cases-<witness>.jsonl`, one file per witness): question, `lang`, `question_type` (`person` or empty), `source_ids`, `reference_answers`, and `expect` (required/banned phrases, expected/allowed sources, `max_words`, `should_handoff`, `no_numbers`). Strictly decoded: a misplaced field is an error with its line number.
 - **Reviews** (`evals/reviews.jsonl`): the owner's corrections of real answers (`model_answer`, `corrected_answer`, `issues`, `notes`). They are never sent to the model. They feed rules, the glossary, the prompt, judge calibration and, later, fine-tuning.
 - **Run files** (`evals/runs/`, gitignored): every case of every run with raw and fixed answers, checks, judge verdicts, prompt version and git commit. **Commit before every paid run** so the commit identifies the exact code, prompt and data.
+- **`-witness ID`** (default `w1`): picks the witness from the registry, its prompt, its cases from `evals/cases-<id>.jsonl` and its sources from `data/sources/sources-<source_shelf>.jsonl`. Every case in the file must name that witness. `-print-prompt` and `-calibrate-judge` use the selected witness too.
 - **`-runs N`:** repeats the set and reports pass rates per case, because one run proves little.
 
 ### 4.15 The LLM judge
@@ -204,7 +205,7 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 ## 6. Workflows
 
 ### Improving a witness
-1. Commit, then run: `go run ./cmd/temwen-eval -model claude-haiku-think -runs 3 -judge`.
+1. Commit, then run: `go run ./cmd/temwen-eval -witness w1 -model claude-haiku-think -runs 3 -judge`.
 2. Read the failures and the judge flags; read the Kreyòl yourself.
 3. Route each problem: rule, glossary, prompt, source, or review (see the judge table).
 4. Change one thing at a time where possible; `-print-prompt` before committing.
@@ -214,7 +215,7 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 1. Gather full public-domain sources; write notes as dated chronologies.
 2. Write the prompt from the lessons doc; no persona details, no examples, one rule per behavior.
 3. Registry entry with era, `handoff` (one entry per neighboring witness, with `direction`, `era` and `lines`), `default_max_words`; add the new witness to its neighbors' handoffs too.
-4. Cases: person, document, in-era refusal, out-of-era handoff, each language.
+4. Cases in `evals/cases-<id>.jsonl`, sources in `data/sources/sources-<shelf>.jsonl`: person, document, in-era refusal, out-of-era handoff, each language.
 5. Judge calibration items for the new kinds of errors.
 
 ### Working with Claude Code
@@ -242,3 +243,4 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 | Handoffs keyed by target witness, with an explicit `direction` | one witness hands off both ways; the direction can't be inferred for a target that has no witness (or era) yet |
 | A handoff target may have no witness yet | w2 hands off to w3 with `HANDOFF: 1915-1986` now, so the behavior is already right and tested when w3 arrives |
 | An in-era year in the question blocks routing | a question spanning two eras would otherwise be passed back and forth between witnesses |
+| One case file and one source file per witness, picked by `-witness` | each witness is run and measured on its own; the file names follow from the registry, so adding a witness needs no code change |

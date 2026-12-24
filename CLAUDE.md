@@ -12,7 +12,7 @@ Current phase: **Phase 1 — Witnesses 1 and 2, text only.** Voice, retrieval (P
 - **Small, focused changes.** One feature or fix per change, with its tests. Don't refactor unrelated code in the same change.
 - **Before saying a task is done**, run: `gofmt -l .` (must print nothing), `go vet ./...`, `go build ./...`, `go test ./...`. CI runs the same checks.
 - **Never loosen a check or validation rule to make a test pass.** If a rule is tightened and old test data breaks, update the test data.
-- **Never edit `evals/cases.jsonl` expectations, `evals/reviews.jsonl`, `data/glossary.jsonl` or `evals/kreyol-rules.jsonl` without asking.** These encode the owner's historical and linguistic judgment.
+- **Never edit `evals/cases-*.jsonl` expectations, `evals/reviews.jsonl`, `data/glossary.jsonl` or `evals/kreyol-rules.jsonl` without asking.** These encode the owner's historical and linguistic judgment.
 - **Kreyòl quality is judged by the owner, a native speaker.** Don't "correct" Kreyòl phrasing on your own; flag what looks off and ask.
 - **Before blaming a model for an answer, print exactly what it received** (the rendered system prompt and user message). Truncated or wrong inputs have caused "model failures" before.
 
@@ -23,7 +23,8 @@ Current phase: **Phase 1 — Witnesses 1 and 2, text only.** Voice, retrieval (P
 ```bash
 go test ./...                                  # all tests
 go test ./internal/evals/ -run TestCheck -v    # one package / one test (use -count=1 to bypass cache)
-go run ./cmd/temwen-eval                       # run the eval cases (from the repo root)
+go run ./cmd/temwen-eval                       # run w1's eval cases (from the repo root)
+go run ./cmd/temwen-eval -witness w2           # run another witness: evals/cases-w2.jsonl, data/sources/sources-<shelf>.jsonl
 go run ./cmd/temwen-eval -model claude-haiku-think   # run with another registry model instead of default_model
 go run ./cmd/temwen-eval -print-prompt         # show exactly what the model receives as its system prompt (no API key, no model call)
 gofmt -w .                                     # format
@@ -40,7 +41,7 @@ The Anthropic model needs `ANTHROPIC_API_KEY` exported in the shell. Never print
 ## Layout
 
 ```
-cmd/temwen-eval/       eval runner (package main): load → loop over cases → chat → parse → check → report
+cmd/temwen-eval/       eval runner (package main): load → loop over cases → chat → parse → check → report; -witness picks the witness (default w1)
 internal/config/       registry loader (registry.yaml → Registry: witnesses, models, glossary)
 internal/glossary/     glossary Entry, Load, Render (Kreyòl terms rendered into prompts)
 internal/kreyolrules/  Rule, Load, Render, ApplyAutoFix (phrases or regexes to avoid: rendered into prompts, checked, auto-fixed)
@@ -52,7 +53,7 @@ config/registry.yaml   witnesses, models, default_model, glossary path
 prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}} and {{kreyol_rules}}
 data/glossary.jsonl    shared Kreyòl glossary
 data/sources/          source texts, one JSONL file per witness shelf
-evals/                 cases.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gitignored)
+evals/                 cases-<witness>.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gitignored)
 docs/                  design docs, status, diagrams
 ```
 
@@ -94,7 +95,7 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 
 All data files are **JSONL: one complete JSON object per line**, no trailing commas, no multi-line records. Loaders skip blank lines, report errors as `<path> line <n>: …`, require key fields and reject duplicate IDs.
 
-- `evals/cases.jsonl` — the test: `case_id`, `witness`, `lang` (`ht`, `fr` or `en`), `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`, `max_words` (optional, overrides the witness's `default_max_words` and the built-in 90-word `spoken_length` limit; must not be negative)}.
+- `evals/cases-<witness>.jsonl` — the test, one file per witness (every case's `witness` must match): `case_id`, `witness`, `lang` (`ht`, `fr` or `en`), `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`, `max_words` (optional, overrides the witness's `default_max_words` and the built-in 90-word `spoken_length` limit; must not be negative)}.
 - `evals/reviews.jsonl` — what happened: `case_id`, `reviewed_at`, `model`, `prompt_version`, `model_answer`, `corrected_answer`, `issues` (tags), `notes`. Append-only.
 - `evals/kreyol-rules.jsonl` — exactly one of `avoid` (a specific phrase) or `avoid_regex` (Go regexp, matched ignoring case, whole words only); `prefer` (list, best first), `auto_fix` (optional: replace with `prefer[0]`), `kind` (optional: `spelling` only warns, `word` and `grammar` fail the check; default `grammar`), `note`. Regex rules also require `display`, the line shown in the prompt instead of the regex, and `prefer[0]` may use groups (`an $1`; write `${1}` before a letter or digit). In JSON, double the backslashes: `"\\bnan (1[0-9]{3})\\b"`. Rules are narrow phrases, never grammar generalizations ("sou Dèlma" is correct Kreyòl).
 - `internal/evals/months.go` — month names (Kreyòl, French, English, known misspellings) for `dates_supported`. Don't add variants without asking the owner. Names that are also common words (`me`, `mas`, `out`, `may`, `march`) count only right before a 4-digit year or right after "mwa".

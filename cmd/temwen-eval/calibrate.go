@@ -229,9 +229,11 @@ const calibrationPath = "evals/judge-calibration.jsonl"
 
 // calibrate runs -calibrate-judge: it grades every calibration item repeat
 // times with the judge, saves each call to a calibration file in evals/runs
-// and prints the agreement. It makes no witness calls. It reports whether the
-// judge agreed with every label in every call.
-func calibrate(ctx context.Context, reg *config.Registry, w config.Witness, repeat int) (bool, error) {
+// and prints the agreement. Calibration cases are looked up in casesPath, and
+// their sources in sourcesPath: the selected witness's files. It makes no
+// witness calls. It reports whether the judge agreed with every label in
+// every call.
+func calibrate(ctx context.Context, reg *config.Registry, w config.Witness, casesPath, sourcesPath string, repeat int) (bool, error) {
 	j, err := newJudge(reg)
 	if err != nil {
 		return false, err
