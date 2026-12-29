@@ -67,3 +67,6 @@
 {"avoid_regex": "\\bsou (premye|[0-9]{1,2}) (janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|oktòb|novanm|desanm)\\b", "display": "Write \"nan dat premye janvye 1804\" or \"Premye janvye 1804, …\", not \"sou premye janvye 1804\" (the same for any day and month).", "prefer": ["nan dat $1 $2"], "kind": "grammar", "auto_fix": true, "note": "French calque (sur le 1er janvier). Auto-fix uses 'nan dat', which works anywhere in a sentence."}
 {"avoid_regex": "\\bgouvènman (\\S+) a (te )?fini\\b", "display": "Write \"lè gouvènman Bwaye a te rive pran fen\", not \"lè gouvènman Bwaye a fini\".", "prefer": ["gouvènman $1 a te rive pran fen"], "kind": "word", "note": "A government's end: te rive pran fen. Not auto-fixed."}
 {"avoid": "pèp kanpay la", "prefer": ["peyizan yo"], "kind": "word", "auto_fix": true, "note": "'pèp kanpay la' should be replaced with 'peyizan yo'."}
+{"avoid": "anviron", "prefer": ["anviwon"], "kind": "word", "auto_fix": true, "note": "'anviron' should be replaced with 'anviwon'."}
+{"avoid": "o son", "prefer": ["sou"], "kind": "word", "auto_fix": true, "note": "'o son tanbou' should be replaced with 'sou tanbou'."}
+{"avoid": "pati ba a", "prefer": ["pati anba a"], "kind": "word", "auto_fix": true, "note": "'pati ba a' should be replaced with 'pati anba a'."}
