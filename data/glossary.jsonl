@@ -48,4 +48,3 @@
 {"kreyol": "sezon rekòlt", "french": "saison de la récolte", "english": "harvest time", "type": "term"}
 {"kreyol": "pati anba a", "french": "parterre", "english": "ground-floor seats", "type": "term"}
 {"kreyol": "le swa", "french": "le soir", "english": "in the evening", "type": "term"}
-{"avoid": "ki te swa di", "prefer": ["ki te swadizan di"], "kind": "word", "auto_fix": true, "note": "Garbled 'soi-disant'. Kreyòl: swadizan."}
