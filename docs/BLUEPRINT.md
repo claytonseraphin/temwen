@@ -227,6 +227,7 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 3. Registry entry with era, `handoff` (one entry per neighboring witness, with `direction`, `era` and `lines`), `default_max_words`; add the new witness to its neighbors' handoffs too.
 4. Cases in `evals/cases-<id>.jsonl`, sources in `data/sources/sources-<shelf>.jsonl`: person, document, in-era refusal, out-of-era handoff, each language.
 5. Judge calibration items for the new kinds of errors.
+6. Review the glossary entries tied to witnesses (witnesses field) and add the new witness to every entry that applies to its era, such as Okap → Cap-Haïtien from w2 on.
 
 ### Working with Claude Code
 - `CLAUDE.md` holds the rules: explain the plan first, small changes, gofmt/vet/build/test before done, never loosen checks to pass, never edit cases, reviews, glossary, rules or prompts without asking, never run paid evals.
