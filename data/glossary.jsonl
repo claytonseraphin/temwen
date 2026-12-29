@@ -40,3 +40,6 @@
 {"kreyol": "chika", "french": "chica", "english": "chica", "type": "term"}
 {"kreyol": "Okap", "french": "Cap-Français", "english": "Cap-Français", "witnesses": ["w1"], "type": "place"}
 {"kreyol": "Okap", "french": "Cap-Haïtien", "english": "Cap-Haïtien", "witnesses": ["w2"], "type": "place"}
+{"kreyol": "moulen", "french": "moulin", "english": "mill", "type": "term"}
+{"kreyol": "sik", "french": "sucre", "english": "sugar", "type": "term"}
+{"kreyol": "esklav dèchan", "french": "esclaves de champ", "english": "field slaves", "type": "term"}
