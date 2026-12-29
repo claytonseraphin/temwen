@@ -28,11 +28,13 @@ func TestLoad(t *testing.T) {
 	// The real judge prompt must render fully: a leftover placeholder would
 	// reach the judge model as literal text.
 	if reg.JudgePrompt != "" {
-		if strings.Contains(reg.JudgePromptText, "{{") {
-			t.Errorf("judge prompt still has a placeholder after rendering")
-		}
-		if !strings.HasPrefix(reg.JudgePromptVersion, "judge@") {
-			t.Errorf("JudgePromptVersion = %q, want judge@<hash>", reg.JudgePromptVersion)
+		for id, w := range reg.Witnesses {
+			if strings.Contains(w.JudgePromptText, "{{") {
+				t.Errorf("witness %s: judge prompt still has a placeholder after rendering", id)
+			}
+			if !strings.HasPrefix(w.JudgePromptVersion, "judge@") {
+				t.Errorf("witness %s: JudgePromptVersion = %q, want judge@<hash>", id, w.JudgePromptVersion)
+			}
 		}
 	}
 }

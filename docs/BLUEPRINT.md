@@ -84,7 +84,7 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 
 ### 4.2 Prompt rendering and versioning
 - **Problem:** the glossary and Kreyòl rules must reach the model, and every run must record exactly which prompt produced it.
-- **Solution:** placeholders `{{glossary}}` and `{{kreyol_rules}}` are rendered at load; the **version is a hash of the rendered prompt** (`witness-1@…`, `judge@…`), so a glossary or rule change gives a new version. `-print-prompt` shows exactly what the model receives.
+- **Solution:** placeholders `{{glossary}}` and `{{kreyol_rules}}` are rendered at load, once per witness (each witness has its own glossary, §4.5); the judge prompt is rendered once per witness too, so the judge grading a witness sees that witness's glossary. The **version is a hash of the rendered prompt** (`witness-1@…`, `judge@…`), so a glossary or rule change gives a new version, and a glossary entry tied to one witness changes only that witness's version and its judge version. `-print-prompt` (with `-witness`, and `-judge` for the judge prompt) shows exactly what the model receives.
 - **Where:** `internal/config` (`renderPrompt`, `loadPrompt`).
 
 ### 4.3 The witness prompt
@@ -101,8 +101,10 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 ### 4.5 Glossary
 - **Problem:** models copied French spellings from sources (Bréda, Repiblik Fransè) or invented forms.
 - **Solution:** one shared glossary of Kreyòl forms with French and English equivalents, rendered into every prompt. Fields are single strings in base form; wrong spellings never go in `aliases` (that would mark them as accepted).
-- **Notes:** any place name in the glossary is used by the model, so only entries the sources need belong there (Plèn Dinò and Okap were removed for that reason).
-- **Where:** `data/glossary.jsonl`.
+- **Tied to witnesses:** some names change with the era while their Kreyòl form stays the same: "Okap" is Cap-Français in the colony (w1) but Cap-Haïtien after independence (w2 and after), so one shared entry can't be right for every witness. An entry may set `witnesses` (e.g. `["w1"]`): it is then rendered only for those witnesses. Without it, the entry is shared by every witness. `{{glossary}}` is rendered per witness: the shared entries plus that witness's own, in file order (`glossary.ForWitness`).
+- **Validation at load:** every ID in `witnesses` must be a witness in the registry (a planned witness such as w3 is an error until it has a registry entry). The same Kreyòl form may appear in several entries only if their witness sets don't overlap; a shared entry overlaps with every witness. Errors name the line, and for a duplicate the earlier line it clashes with.
+- **Notes:** any place name in the glossary is used by the model, so only entries the sources need belong there (Plèn Dinò and Okap were removed for that reason). Filtering by witness is the first step toward rendering only the entries relevant to the sources retrieved for a question.
+- **Where:** `data/glossary.jsonl`, `internal/glossary` (`Load`, `ForWitness`, `Render`), rendered in `config.Load`.
 
 ### 4.6 The LANGUAGE line
 - **Problem:** the model guessed the answer language and often answered a French question in Kreyòl.
@@ -252,4 +254,6 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 | A handoff target may have no witness yet | w2 hands off to w3 with `HANDOFF: 1915-1986` now, so the behavior is already right and tested when w3 arrives |
 | An in-era year in the question blocks routing | a question spanning two eras would otherwise be passed back and forth between witnesses |
 | One case file and one source file per witness, picked by `-witness` | each witness is run and measured on its own; the file names follow from the registry, so adding a witness needs no code change |
+| Glossary entries may be tied to witnesses; shared by default | names change with the era ("Okap" is Cap-Français for w1, Cap-Haïtien for w2); a default of shared kept every existing entry and prompt version unchanged |
+| The judge prompt is rendered per witness, with a version per witness | the judge must grade by the same glossary the witness was given, or it would flag w2's correct "Cap-Haïtien" against w1's entry |
 | Cache only the system prompt, on by default for Anthropic models | it is the only part that repeats on every call; the user message changes, so caching it would pay the write premium for nothing |

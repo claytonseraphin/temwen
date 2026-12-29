@@ -234,7 +234,7 @@ const calibrationPath = "evals/judge-calibration.jsonl"
 // witness calls. It reports whether the judge agreed with every label in
 // every call.
 func calibrate(ctx context.Context, reg *config.Registry, w config.Witness, casesPath, sourcesPath string, repeat int) (bool, error) {
-	j, err := newJudge(reg)
+	j, err := newJudge(reg, w)
 	if err != nil {
 		return false, err
 	}

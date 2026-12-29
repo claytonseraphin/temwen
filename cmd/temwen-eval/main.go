@@ -323,7 +323,7 @@ func main() {
 			if reg.JudgeModel == "" {
 				log.Fatal(errNoJudge)
 			}
-			text, version = reg.JudgePromptText, reg.JudgePromptVersion
+			text, version = selected.JudgePromptText, selected.JudgePromptVersion
 		}
 		if err := printPrompt(os.Stdout, text, version); err != nil {
 			log.Fatal(err)
@@ -356,7 +356,7 @@ func main() {
 	// Built before any call, so a missing judge key fails early.
 	var j *judge.Judge
 	if *useJudge {
-		j, err = newJudge(reg)
+		j, err = newJudge(reg, selected)
 		if err != nil {
 			log.Fatal(err)
 		}

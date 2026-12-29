@@ -48,12 +48,11 @@ type Registry struct {
 
 	// JudgeModel and JudgePrompt are set together or not at all: the model
 	// that grades answers when the runner is given -judge, and the path of its
-	// prompt. The prompt is rendered like a witness prompt, so the judge sees
-	// the same glossary and Kreyòl rules as the witnesses.
-	JudgeModel         string `yaml:"judge_model"`
-	JudgePrompt        string `yaml:"judge_prompt"`
-	JudgePromptText    string `yaml:"-"` // rendered judge prompt
-	JudgePromptVersion string `yaml:"-"` // e.g. "judge@3f9a0c1d2b4e"
+	// prompt. The prompt is rendered once per witness (Witness.JudgePromptText),
+	// so the judge sees the same glossary and Kreyòl rules as the witness it
+	// grades.
+	JudgeModel  string `yaml:"judge_model"`
+	JudgePrompt string `yaml:"judge_prompt"`
 }
 
 type Era struct {
@@ -78,6 +77,12 @@ type Witness struct {
 	DefaultMaxWords *int   `yaml:"default_max_words"`
 	PromptText      string `yaml:"-"`
 	PromptVersion   string `yaml:"-"`
+	// JudgePromptText is the judge prompt rendered with this witness's
+	// glossary; empty when no judge is configured. JudgePromptVersion is its
+	// version, e.g. "judge@3f9a0c1d2b4e": witnesses with different glossaries
+	// get different judge versions.
+	JudgePromptText    string `yaml:"-"`
+	JudgePromptVersion string `yaml:"-"`
 }
 
 // Handoff directions: a question about a year before the era start goes to
@@ -379,13 +384,16 @@ func Load(path string) (*Registry, error) {
 
 	base := filepath.Dir(path)
 
-	rendered := ""
+	var entries []glossary.Entry
 	if reg.Glossary != "" {
-		entries, err := glossary.Load(filepath.Join(base, reg.Glossary))
+		known := make(map[string]bool, len(reg.Witnesses))
+		for id := range reg.Witnesses {
+			known[id] = true
+		}
+		entries, err = glossary.Load(filepath.Join(base, reg.Glossary), known)
 		if err != nil {
 			return nil, fmt.Errorf("load glossary: %w", err)
 		}
-		rendered = glossary.Render(entries)
 	}
 
 	renderedRules := ""
@@ -398,26 +406,40 @@ func Load(path string) (*Registry, error) {
 		renderedRules = kreyolrules.Render(rules)
 	}
 
+	judgeText := ""
+	if reg.JudgePrompt != "" {
+		judgeText, err = ReadPrompt(filepath.Join(base, reg.JudgePrompt))
+		if err != nil {
+			return nil, fmt.Errorf("judge: %w", err)
+		}
+	}
+
 	for id, w := range reg.Witnesses {
 		w.ID = id
 
-		text, err := loadPrompt(filepath.Join(base, w.Prompt), rendered, renderedRules)
+		// Each witness gets the shared entries and its own.
+		renderedGlossary := ""
+		if reg.Glossary != "" {
+			renderedGlossary = glossary.Render(glossary.ForWitness(entries, id))
+		}
+
+		text, err := loadPrompt(filepath.Join(base, w.Prompt), renderedGlossary, renderedRules)
 		if err != nil {
 			return nil, fmt.Errorf("witness %s: %w", id, err)
 		}
 		w.PromptText = text
 		w.PromptVersion = ComputePromptVersion(w.Prompt, w.PromptText)
 
-		reg.Witnesses[id] = w
-	}
-
-	if reg.JudgePrompt != "" {
-		text, err := loadPrompt(filepath.Join(base, reg.JudgePrompt), rendered, renderedRules)
-		if err != nil {
-			return nil, fmt.Errorf("judge: %w", err)
+		if reg.JudgePrompt != "" {
+			text, err := renderPrompt(judgeText, renderedGlossary, renderedRules)
+			if err != nil {
+				return nil, fmt.Errorf("judge for witness %s: %w", id, err)
+			}
+			w.JudgePromptText = text
+			w.JudgePromptVersion = ComputePromptVersion(reg.JudgePrompt, text)
 		}
-		reg.JudgePromptText = text
-		reg.JudgePromptVersion = ComputePromptVersion(reg.JudgePrompt, text)
+
+		reg.Witnesses[id] = w
 	}
 
 	for id, m := range reg.Models {
