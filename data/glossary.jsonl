@@ -43,3 +43,9 @@
 {"kreyol": "moulen", "french": "moulin", "english": "mill", "type": "term"}
 {"kreyol": "sik", "french": "sucre", "english": "sugar", "type": "term"}
 {"kreyol": "esklav dèchan", "french": "esclaves de champ", "english": "field slaves", "type": "term"}
+{"kreyol": "kann", "french": "canne à sucre", "english": "sugarcane", "type": "term"}
+{"kreyol": "grad", "french": "rang", "english": "rank", "type": "term"}
+{"kreyol": "sezon rekòlt", "french": "saison de la récolte", "english": "harvest time", "type": "term"}
+{"kreyol": "pati anba a", "french": "parterre", "english": "ground-floor seats", "type": "term"}
+{"kreyol": "le swa", "french": "le soir", "english": "in the evening", "type": "term"}
+{"avoid": "ki te swa di", "prefer": ["ki te swadizan di"], "kind": "word", "auto_fix": true, "note": "Garbled 'soi-disant'. Kreyòl: swadizan."}

@@ -70,3 +70,8 @@
 {"avoid": "anviron", "prefer": ["anviwon"], "kind": "word", "auto_fix": true, "note": "'anviron' should be replaced with 'anviwon'."}
 {"avoid": "o son", "prefer": ["sou"], "kind": "word", "auto_fix": true, "note": "'o son tanbou' should be replaced with 'sou tanbou'."}
 {"avoid": "pati ba a", "prefer": ["pati anba a"], "kind": "word", "auto_fix": true, "note": "'pati ba a' should be replaced with 'pati anba a'."}
+{"avoid": "bilya", "prefer": ["biya"], "kind": "word", "auto_fix": true, "note": "'bilya' should be replaced with 'biya'."}
+{"avoid": "an Lafrans", "prefer": ["an Frans"], "kind": "word", "auto_fix": true, "note": "'an Lafrans' should be replaced with 'an Frans'."}
+{"avoid_regex": "\\bplizyè (rang|ran)\\b", "display": "Write \"plizyè grad\", not \"plizyè rang\" or \"plizyè ran\".", "prefer": ["plizyè grad"], "kind": "word", "auto_fix": true, "note": "French 'rang'. 'Ran' in Kreyòl means a row. Use grad (or kategori)."}
+{"avoid": "anpen", "prefer": ["anpil"], "kind": "word", "auto_fix": true, "note": "'anpen' should be replaced with 'anpil'."}
+{"avoid": "anba aswè", "prefer": ["le swa"], "kind": "word", "auto_fix": true, "note": "'anba aswè' should be replaced with 'le swa'."}
