@@ -84,3 +84,4 @@
 {"avoid_regex": "\\b[Ee]ta a\\b", "display": "For the government, write \"leta\", not \"eta a\" (\"eta\" means a condition, as in \"nan eta sa a\").", "prefer": ["leta"], "kind": "word", "note": "Check only: 'eta a' is right when it means a condition."}
 {"avoid": "légliz", "prefer": ["legliz"], "kind": "spelling", "auto_fix": true, "note": "'légliz' should be replaced with 'legliz'."}
 {"avoid": "ògannize", "prefer": ["òganize"], "kind": "spelling", "auto_fix": true, "note": "'ògannize' should be replaced with 'òganize'."}
+{"avoid_regex": "\\bpase nan (betiz|rizib) relijyon\\b", "display": "Write \"pase relijyon nan rizib\", not \"pase nan rizib relijyon\" (the thing mocked goes between pase and nan rizib).", "prefer": ["pase relijyon nan rizib"], "kind": "grammar", "note": "Word order. Not auto-fixed: the article after it varies (relijyon an)."}
