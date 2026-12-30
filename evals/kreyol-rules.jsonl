@@ -83,3 +83,4 @@
 {"avoid": "kovri", "prefer": ["kouvri"], "kind": "word", "auto_fix": true, "note": "'kovri' should be replaced with 'kouvri'."}
 {"avoid_regex": "\\b[Ee]ta a\\b", "display": "For the government, write \"leta\", not \"eta a\" (\"eta\" means a condition, as in \"nan eta sa a\").", "prefer": ["leta"], "kind": "word", "note": "Check only: 'eta a' is right when it means a condition."}
 {"avoid": "légliz", "prefer": ["legliz"], "kind": "spelling", "auto_fix": true, "note": "'légliz' should be replaced with 'legliz'."}
+{"avoid": "ògannize", "prefer": ["òganize"], "kind": "spelling", "auto_fix": true, "note": "'ògannize' should be replaced with 'òganize'."}
