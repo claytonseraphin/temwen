@@ -69,8 +69,8 @@ func UserMessage(in Input) string {
 	} else {
 		b.WriteString("SOURCES:\n")
 		for _, s := range in.Sources {
-			fmt.Fprintf(&b, "<source id=%q title=%q date=%q type=%q>\n%s\n</source>\n\n",
-				s.ID, s.Title, s.Date, s.Type, s.Text)
+			b.WriteString(sources.Block(s))
+			b.WriteString("\n\n")
 		}
 	}
 

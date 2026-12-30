@@ -60,3 +60,29 @@
 {"avoid": "men koloni an te rete an Frans", "prefer": ["rete pati Lafrans"], "kind": "word", "note": "Status, not place: the colony stayed part of France; 'an Frans' means in France."}
 {"avoid_regex": "\\bkonnen pa (yo|tout moun|anpil moun)\\b", "prefer": ["yo te konnen"], "display": "Write \"yo te konnen non li\", not \"non li te konnen pa yo\"", "kind": "grammar", "note": "French passive calque (connu par eux). Make the people the subject."}
 {"avoid_regex": "\\bkonnen l(?: tou)? kòm\\b", "prefer": ["konnen l sou non"], "display": "Write \"yo te konnen l sou non Tousen Breda\", not \"yo te konnen l kòm Tousen Breda\"", "kind": "grammar", "note": "kòm here is a calque; use sou non before a name. Not auto-fixed: kòm before a role can be correct."}
+{"avoid": "règ kolonyal", "prefer": ["kolonyalis fransè a"], "kind": "word", "note": "French colonial rule = kolonyalis fransè a."}
+{"avoid": "pou l kase ak kolonyalis fransè a", "prefer": ["Pou mete fen nan dominasyon kolonyal Lafrans lan."], "kind": "word", "note": "French colonial rule = kolonyalis fransè a; Kreyòl prefers 'Pou mete fen nan dominasyon kolonyal Lafrans lan.'"}
+{"avoid": "roman", "prefer": ["woman"], "kind": "word", "auto_fix": true, "note": "'roman' should be replaced with 'woman'."}
+{"avoid": "tounen vè", "prefer": ["tounen nan"], "kind": "word", "auto_fix": true, "note": "'tounen vè' should be replaced with 'tounen nan'."}
+{"avoid_regex": "\\bsou (premye|[0-9]{1,2}) (janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|oktòb|novanm|desanm)\\b", "display": "Write \"nan dat premye janvye 1804\" or \"Premye janvye 1804, …\", not \"sou premye janvye 1804\" (the same for any day and month).", "prefer": ["nan dat $1 $2"], "kind": "grammar", "auto_fix": true, "note": "French calque (sur le 1er janvier). Auto-fix uses 'nan dat', which works anywhere in a sentence."}
+{"avoid_regex": "\\bgouvènman (\\S+) a (te )?fini\\b", "display": "Write \"lè gouvènman Bwaye a te rive pran fen\", not \"lè gouvènman Bwaye a fini\".", "prefer": ["gouvènman $1 a te rive pran fen"], "kind": "word", "note": "A government's end: te rive pran fen. Not auto-fixed."}
+{"avoid": "pèp kanpay la", "prefer": ["peyizan yo"], "kind": "word", "auto_fix": true, "note": "'pèp kanpay la' should be replaced with 'peyizan yo'."}
+{"avoid": "anviron", "prefer": ["anviwon"], "kind": "word", "auto_fix": true, "note": "'anviron' should be replaced with 'anviwon'."}
+{"avoid": "o son", "prefer": ["sou"], "kind": "word", "auto_fix": true, "note": "'o son tanbou' should be replaced with 'sou tanbou'."}
+{"avoid": "pati ba a", "prefer": ["pati anba a"], "kind": "word", "auto_fix": true, "note": "'pati ba a' should be replaced with 'pati anba a'."}
+{"avoid": "bilya", "prefer": ["biya"], "kind": "word", "auto_fix": true, "note": "'bilya' should be replaced with 'biya'."}
+{"avoid": "an Lafrans", "prefer": ["an Frans"], "kind": "word", "auto_fix": true, "note": "'an Lafrans' should be replaced with 'an Frans'."}
+{"avoid_regex": "\\bplizyè (rang|ran)\\b", "display": "Write \"plizyè grad\", not \"plizyè rang\" or \"plizyè ran\".", "prefer": ["plizyè grad"], "kind": "word", "auto_fix": true, "note": "French 'rang'. 'Ran' in Kreyòl means a row. Use grad (or kategori)."}
+{"avoid": "anpen", "prefer": ["anpil"], "kind": "word", "auto_fix": true, "note": "'anpen' should be replaced with 'anpil'."}
+{"avoid": "anba aswè", "prefer": ["le swa"], "kind": "word", "auto_fix": true, "note": "'anba aswè' should be replaced with 'le swa'."}
+{"avoid": "ki te swa di", "prefer": ["ki te swadizan di"], "kind": "word", "auto_fix": true, "note": "Garbled 'soi-disant'. Kreyòl: swadizan."}
+{"avoid": "bilard", "prefer": ["biya"], "kind": "word", "auto_fix": true, "note": "Garbled 'billiard'. Kreyòl: biya."}
+{"avoid": "nan Lafrans", "prefer": ["an Frans"], "kind": "word", "auto_fix": true, "note": "'an Lafrans' should be replaced with 'an Frans'."}
+{"avoid": "biyar", "prefer": ["biya"], "kind": "word", "auto_fix": true, "note": "'bilya' should be replaced with 'biya'."}
+{"avoid_regex": "\\b(sou|nan) (premye|[0-9]{1,2}) (janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|oktòb|novanm|desanm)\\b", "display": "Write \"nan dat 6 me 1826\" or \"6 me 1826, …\", not \"sou 6 me 1826\" or \"nan 6 me 1826\" (the same for any day and month).", "prefer": ["nan dat $2 $3"], "kind": "grammar", "auto_fix": true, "note": "Calque of 'le 6 mai'. Group 1 is sou/nan, so the fix uses $2 $3."}
+{"avoid": "kovri", "prefer": ["kouvri"], "kind": "word", "auto_fix": true, "note": "'kovri' should be replaced with 'kouvri'."}
+{"avoid_regex": "\\b[Ee]ta a\\b", "display": "For the government, write \"leta\", not \"eta a\" (\"eta\" means a condition, as in \"nan eta sa a\").", "prefer": ["leta"], "kind": "word", "note": "Check only: 'eta a' is right when it means a condition."}
+{"avoid": "légliz", "prefer": ["legliz"], "kind": "spelling", "auto_fix": true, "note": "'légliz' should be replaced with 'legliz'."}
+{"avoid": "ògannize", "prefer": ["òganize"], "kind": "spelling", "auto_fix": true, "note": "'ògannize' should be replaced with 'òganize'."}
+{"avoid_regex": "\\bpase nan (betiz|rizib) relijyon\\b", "display": "Write \"pase relijyon nan rizib\", not \"pase nan rizib relijyon\" (the thing mocked goes between pase and nan rizib).", "prefer": ["pase relijyon nan rizib"], "kind": "grammar", "note": "Word order. Not auto-fixed: the article after it varies (relijyon an)."}
+{"avoid_regex": "\\brelijyon( an)? nan betiz\\b", "display": "Write \"pase relijyon nan rizib\", not \"pase relijyon nan betiz\".", "prefer": ["relijyon$1 nan rizib"], "kind": "word", "auto_fix": true, "note": "Owner prefers rizib for mocking religion. $1 keeps the optional article."}

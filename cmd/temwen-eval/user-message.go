@@ -24,8 +24,8 @@ func userMessage(c evals.Case, srcs map[string]sources.Source) (string, error) {
 			if !ok {
 				return "", fmt.Errorf("case %s: unknown source %q", c.CaseID, sourceId)
 			}
-			fmt.Fprintf(&b, "<source id=%q title=%q date=%q type=%q>\n%s\n</source>\n\n",
-				s.ID, s.Title, s.Date, s.Type, s.Text)
+			b.WriteString(sources.Block(s))
+			b.WriteString("\n\n")
 		}
 	}
 

@@ -100,26 +100,27 @@ func TestNewJudge(t *testing.T) {
 	}
 
 	t.Run("not configured", func(t *testing.T) {
-		_, err := newJudge(&config.Registry{Models: models})
+		_, err := newJudge(&config.Registry{Models: models}, config.Witness{})
 		if err == nil || !strings.Contains(err.Error(), errNoJudge) {
 			t.Fatalf("error = %v, want %q", err, errNoJudge)
 		}
 	})
 
 	t.Run("configured", func(t *testing.T) {
-		reg := &config.Registry{Models: models, JudgeModel: "local", JudgePromptText: "P", JudgePromptVersion: "judge@abc"}
-		j, err := newJudge(reg)
+		reg := &config.Registry{Models: models, JudgeModel: "local"}
+		w := config.Witness{ID: "w1", JudgePromptText: "P", JudgePromptVersion: "judge@abc"}
+		j, err := newJudge(reg, w)
 		if err != nil {
 			t.Fatalf("newJudge returned an error: %v", err)
 		}
 		if j.ModelID != "local" || j.Prompt != "P" || j.PromptVersion != "judge@abc" || j.Client == nil {
-			t.Errorf("judge = %+v, not built from the registry", j)
+			t.Errorf("judge = %+v, not built from the registry and the witness", j)
 		}
 	})
 
 	t.Run("missing API key fails before any call", func(t *testing.T) {
 		t.Setenv("TEMWEN_TEST_JUDGE_KEY", "")
-		_, err := newJudge(&config.Registry{Models: models, JudgeModel: "claude"})
+		_, err := newJudge(&config.Registry{Models: models, JudgeModel: "claude"}, config.Witness{})
 		if err == nil || !strings.Contains(err.Error(), "create judge client") {
 			t.Fatalf("error = %v, want a judge client error", err)
 		}

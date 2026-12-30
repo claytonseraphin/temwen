@@ -28,7 +28,7 @@ listener question (voice → text, later)
  LANGUAGE line (ht / fr / en)  ← from speech-to-text later; from the case in evals
         │
         ▼
- Year router ── year ≥ era end? ──► handoff line + HANDOFF: <era>   (no model call)
+ Year router ── year outside the era, none inside? ──► target's handoff line + HANDOFF: <era>   (no model call)
         │ no
         ▼
  Witness prompt (persona, rules, glossary, Kreyòl rules)
@@ -56,7 +56,7 @@ listener question (voice → text, later)
 
 | Path | What it holds |
 |---|---|
-| `cmd/temwen-eval/` | The eval runner (flags, per-case loop, report, summary, calibration) |
+| `cmd/temwen-eval/` | The eval runner (flags, per-case loop, report, summary, calibration); `-witness` picks the witness and its data files |
 | `internal/config/` | Registry loading, prompt rendering and versioning, validation |
 | `internal/llm/` | Model clients behind the `ChatModel` interface (OpenAI-compatible, Anthropic) |
 | `internal/witness/` | `ParseAnswer`, `RouteByYear` |
@@ -67,7 +67,7 @@ listener question (voice → text, later)
 | `config/registry.yaml` | Witnesses, models, judge, paths |
 | `prompts/` | `witness-1.md`, `witness-2.md`, `judge.md` |
 | `data/glossary.jsonl`, `data/sources/` | Shared glossary; sources per witness shelf |
-| `evals/` | `cases.jsonl`, `kreyol-rules.jsonl`, `reviews.jsonl`, `judge-calibration.jsonl`, `runs/` (gitignored) |
+| `evals/` | `cases-<witness>.jsonl` (`cases-w1.jsonl`, `cases-w2.jsonl`), `kreyol-rules.jsonl`, `reviews.jsonl`, `judge-calibration.jsonl`, `runs/` (gitignored) |
 | `CLAUDE.md` | Rules for AI coding assistants working in the repo |
 
 ---
@@ -78,12 +78,13 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 
 ### 4.1 Registry
 - **Problem:** witnesses, models and paths change often; hard-coding them meant recompiling, and typos failed silently.
-- **Solution:** one YAML registry, **strictly decoded** (unknown keys are errors) and validated at load: providers, handoff targets, `handoff_era` and `handoff_lines` for witnesses that hand off, `max_tokens` above any thinking budget, `default_max_words > 0`. Paths are relative to the registry file.
+- **Solution:** one YAML registry, **strictly decoded** (unknown keys are errors) and validated at load: providers, handoffs, `max_tokens` above any thinking budget, `default_max_words > 0`. Paths are relative to the registry file.
+- **Handoffs** are keyed by target witness: `handoff: {w1: {direction: earlier, era: "to-1804", lines: {ht, fr, en}}, w3: {direction: later, era: "1915-1986", lines: …}}`. Validation: no handoff to itself; `direction` is `earlier` or `later`, at most one target per side; `era` and all three lines required; the witness's era has a start (for `earlier`) or an end (for `later`) to route from; when the target witness exists, its era lies wholly on that side. A target with no witness yet (w3 while w2 is built) is allowed, so the handoff is already right and tested before the next witness exists; the orchestrator will later say it isn't available yet.
 - **Where:** `config/registry.yaml`, `internal/config/witnesses.go`.
 
 ### 4.2 Prompt rendering and versioning
 - **Problem:** the glossary and Kreyòl rules must reach the model, and every run must record exactly which prompt produced it.
-- **Solution:** placeholders `{{glossary}}` and `{{kreyol_rules}}` are rendered at load; the **version is a hash of the rendered prompt** (`witness-1@…`, `judge@…`), so a glossary or rule change gives a new version. `-print-prompt` shows exactly what the model receives.
+- **Solution:** placeholders `{{glossary}}` and `{{kreyol_rules}}` are rendered at load, once per witness (each witness has its own glossary, §4.5); the judge prompt is rendered once per witness too, so the judge grading a witness sees that witness's glossary. The **version is a hash of the rendered prompt** (`witness-1@…`, `judge@…`), so a glossary or rule change gives a new version, and a glossary entry tied to one witness changes only that witness's version and its judge version. `-print-prompt` (with `-witness`, and `-judge` for the judge prompt) shows exactly what the model receives.
 - **Where:** `internal/config` (`renderPrompt`, `loadPrompt`).
 
 ### 4.3 The witness prompt
@@ -93,15 +94,17 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 
 ### 4.4 Sources
 - **Problem:** truncated sources (ending in `...`) made the model "ignore" facts it never received; prose sources led models to skip dated events (1794 was dropped again and again).
-- **Solution:** sources are stored whole, one JSON object per line with `id`, `shelf`, `title`, `date`, `type`, `lang`, `rights`, `text`. Project notes are written as a **dated chronology** ("1791: … 1794: …"), which made timelines far more complete.
+- **Solution:** sources are stored whole, one JSON object per line with `id`, `shelf`, `title`, `date`, `type` (primary, scholarship, notes, literature, image), `lang`, `rights`, optional `perspective`, `text`. `sources.Block` renders each one as the `<source>` block that both the witness and the judge read, with a `perspective="…"` attribute only when it is set. Project notes are written as a **dated chronology** ("1791: … 1794: …"), which made timelines far more complete.
 - **Notes:** a fact is only sayable if a source says it. When a true fact is missing (the British, the appointed assembly), it is added to the source, with its basis, not tolerated from the model's memory.
-- **Where:** `data/sources/sources-w1.jsonl`, `internal/sources`.
+- **Where:** `data/sources/sources-<shelf>.jsonl` (one file per witness shelf: `sources-w1.jsonl`, `sources-w2.jsonl`), `internal/sources`.
 
 ### 4.5 Glossary
 - **Problem:** models copied French spellings from sources (Bréda, Repiblik Fransè) or invented forms.
 - **Solution:** one shared glossary of Kreyòl forms with French and English equivalents, rendered into every prompt. Fields are single strings in base form; wrong spellings never go in `aliases` (that would mark them as accepted).
-- **Notes:** any place name in the glossary is used by the model, so only entries the sources need belong there (Plèn Dinò and Okap were removed for that reason).
-- **Where:** `data/glossary.jsonl`.
+- **Tied to witnesses:** some names change with the era while their Kreyòl form stays the same: "Okap" is Cap-Français in the colony (w1) but Cap-Haïtien after independence (w2 and after), so one shared entry can't be right for every witness. An entry may set `witnesses` (e.g. `["w1"]`): it is then rendered only for those witnesses. Without it, the entry is shared by every witness. `{{glossary}}` is rendered per witness: the shared entries plus that witness's own, in file order (`glossary.ForWitness`).
+- **Validation at load:** every ID in `witnesses` must be a witness in the registry (a planned witness such as w3 is an error until it has a registry entry). The same Kreyòl form may appear in several entries only if their witness sets don't overlap; a shared entry overlaps with every witness. Errors name the line, and for a duplicate the earlier line it clashes with.
+- **Notes:** any place name in the glossary is used by the model, so only entries the sources need belong there (Plèn Dinò and Okap were removed for that reason). Filtering by witness is the first step toward rendering only the entries relevant to the sources retrieved for a question.
+- **Where:** `data/glossary.jsonl`, `internal/glossary` (`Load`, `ForWitness`, `Render`), rendered in `config.Load`.
 
 ### 4.6 The LANGUAGE line
 - **Problem:** the model guessed the answer language and often answered a French question in Kreyòl.
@@ -109,7 +112,8 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 
 ### 4.7 Year router
 - **Problem:** the out-of-era question about the 1825 debt flipped between a handoff and a refusal for days, whatever the prompt said.
-- **Solution:** before calling the model, `RouteByYear` looks for a year at or after the witness's era end; if found, the harness returns the handoff line from the registry and `HANDOFF: <era>` itself: zero tokens, zero latency, always right. The prompt's handoff stays as the fallback for questions without a year.
+- **Solution:** before calling the model, `RouteByYear` looks at the years in the question. A year before the era's start year goes to the `earlier` handoff, a year at or after its end year to the `later` one (end exclusive by year: w2's end of 1915-07-28 routes 1915). The harness then returns that target's line and `HANDOFF: <era>` itself: zero tokens, zero latency, always right. The prompt's handoff stays as the fallback for questions without a year.
+- **A year inside the era wins:** a question naming any in-era year is never routed, even if it also names another era's year ("ant 1791 ak 1825"). Otherwise w1 would send it to w2 and w2 back to w1. Without an in-era year, the first year that has a handoff on its side picks the target.
 - **Notes:** any 4-digit number counts as a year ("2000 sòlda" would be routed). The real orchestrator will route on meaning; this is the first piece of it.
 - **Where:** `internal/witness/route.go`, `cmd/temwen-eval/route.go`.
 
@@ -160,9 +164,10 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 - **Notes:** `max_tokens` is a safety ceiling, not a length control.
 
 ### 4.14 Cases, reviews, run files
-- **Cases** (`evals/cases.jsonl`): question, `lang`, `question_type` (`person` or empty), `source_ids`, `reference_answers`, and `expect` (required/banned phrases, expected/allowed sources, `max_words`, `should_handoff`, `no_numbers`). Strictly decoded: a misplaced field is an error with its line number.
+- **Cases** (`evals/cases-<witness>.jsonl`, one file per witness): question, `lang`, `question_type` (`person` or empty), `source_ids`, `reference_answers`, and `expect` (required/banned phrases, expected/allowed sources, `max_words`, `should_handoff`, `no_numbers`). Strictly decoded: a misplaced field is an error with its line number.
 - **Reviews** (`evals/reviews.jsonl`): the owner's corrections of real answers (`model_answer`, `corrected_answer`, `issues`, `notes`). They are never sent to the model. They feed rules, the glossary, the prompt, judge calibration and, later, fine-tuning.
 - **Run files** (`evals/runs/`, gitignored): every case of every run with raw and fixed answers, checks, judge verdicts, prompt version and git commit. **Commit before every paid run** so the commit identifies the exact code, prompt and data.
+- **`-witness ID`** (default `w1`): picks the witness from the registry, its prompt, its cases from `evals/cases-<id>.jsonl` and its sources from `data/sources/sources-<source_shelf>.jsonl`. Every case in the file must name that witness. `-print-prompt` and `-calibrate-judge` use the selected witness too.
 - **`-runs N`:** repeats the set and reports pass rates per case, because one run proves little.
 
 ### 4.15 The LLM judge
@@ -185,6 +190,14 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 
 - **Where:** `internal/judge/`, `prompts/judge.md`.
 
+### 4.16 Prompt caching (Anthropic)
+- **Problem:** the system prompt (persona, rules, rendered glossary and Kreyòl rules) is the same on every call of a run, yet it was paid in full on every witness and judge call.
+- **Solution:** the Anthropic client sends the system prompt as one text block with `cache_control: {type: ephemeral}`. The first call writes it to the cache (1.25× input price); every later call within 5 minutes reads it (about 0.1× on Haiku 5.5, 0.05× on Opus 5.5), and each hit refreshes the 5 minutes, so a full run and `-runs 3` stay cached. Only the user message (LANGUAGE, sources, question) is paid in full. The witness and the judge share the client, so both are cached, each in its own cache (caches are per model).
+- **Visible:** `cache_write_tokens` and `cache_read_tokens` are saved in the run file next to the token counts, for the witness and for the judge (`input_tokens` is then only the uncached part). A case's line shows `cache write N` or `cache read N`, and each run ends with `witness cache: 1 write (… tokens), 8 reads (… tokens)` and, with `-judge`, a `judge cache:` line.
+- **Off switch:** `cache: false` on a model in the registry; on by default for `anthropic`, and a load error on other providers. The OpenAI-compatible client (Ollama, mlx) is unchanged.
+- **Notes:** any glossary, rule or prompt change makes a new prompt and so one new cache write; that is expected. **Zero reads** across a run on a caching model means something in the system block changes between calls (a date, a case ID, sources): only fixed text may go there. Prompts under the model's minimum cacheable length (512 tokens on Haiku 5.5 and Opus 5.5) silently don't cache. Changing the model's thinking or effort settings also starts a new cache.
+- **Where:** `internal/llm/anthropic.go` (`requestBody`), `internal/config` (`Model.Cache`), `cmd/temwen-eval/cache.go`.
+
 ---
 
 ## 5. Model strategy
@@ -202,7 +215,7 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 ## 6. Workflows
 
 ### Improving a witness
-1. Commit, then run: `go run ./cmd/temwen-eval -model claude-haiku-think -runs 3 -judge`.
+1. Commit, then run: `go run ./cmd/temwen-eval -witness w1 -model claude-haiku-think -runs 3 -judge`.
 2. Read the failures and the judge flags; read the Kreyòl yourself.
 3. Route each problem: rule, glossary, prompt, source, or review (see the judge table).
 4. Change one thing at a time where possible; `-print-prompt` before committing.
@@ -211,9 +224,10 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 ### Adding a witness
 1. Gather full public-domain sources; write notes as dated chronologies.
 2. Write the prompt from the lessons doc; no persona details, no examples, one rule per behavior.
-3. Registry entry with era, `handoff_to`, `handoff_era`, `handoff_lines`, `default_max_words`; routing both ways with the neighboring witnesses.
-4. Cases: person, document, in-era refusal, out-of-era handoff, each language.
+3. Registry entry with era, `handoff` (one entry per neighboring witness, with `direction`, `era` and `lines`), `default_max_words`; add the new witness to its neighbors' handoffs too.
+4. Cases in `evals/cases-<id>.jsonl`, sources in `data/sources/sources-<shelf>.jsonl`: person, document, in-era refusal, out-of-era handoff, each language.
 5. Judge calibration items for the new kinds of errors.
+6. Review the glossary entries tied to witnesses (witnesses field) and add the new witness to every entry that applies to its era, such as Okap → Cap-Haïtien from w2 on.
 
 ### Working with Claude Code
 - `CLAUDE.md` holds the rules: explain the plan first, small changes, gofmt/vet/build/test before done, never loosen checks to pass, never edit cases, reviews, glossary, rules or prompts without asking, never run paid evals.
@@ -236,3 +250,11 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 | Judge is advisory and calibrated against the owner | the owner is the authority; trust is measured |
 | Haiku-think for listeners; Gemma/Qwen fine-tuned later | quality now, own model later |
 | Era end dates are exclusive | 1 January 1804 belongs to Witness 2 |
+| Sources carry an optional `perspective`, rendered into the `<source>` block | the model and the judge must know whose view a source gives (Ardouin's elite view, a satirical novel), to say "accounts differ" and not tell a novel as fact |
+| Handoffs keyed by target witness, with an explicit `direction` | one witness hands off both ways; the direction can't be inferred for a target that has no witness (or era) yet |
+| A handoff target may have no witness yet | w2 hands off to w3 with `HANDOFF: 1915-1986` now, so the behavior is already right and tested when w3 arrives |
+| An in-era year in the question blocks routing | a question spanning two eras would otherwise be passed back and forth between witnesses |
+| One case file and one source file per witness, picked by `-witness` | each witness is run and measured on its own; the file names follow from the registry, so adding a witness needs no code change |
+| Glossary entries may be tied to witnesses; shared by default | names change with the era ("Okap" is Cap-Français for w1, Cap-Haïtien for w2); a default of shared kept every existing entry and prompt version unchanged |
+| The judge prompt is rendered per witness, with a version per witness | the judge must grade by the same glossary the witness was given, or it would flag w2's correct "Cap-Haïtien" against w1's entry |
+| Cache only the system prompt, on by default for Anthropic models | it is the only part that repeats on every call; the user message changes, so caching it would pay the write premium for nothing |

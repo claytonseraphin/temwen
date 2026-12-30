@@ -51,7 +51,8 @@ func TestLoadJudge(t *testing.T) {
 	if reg.JudgeModel != "big" {
 		t.Errorf("JudgeModel = %q, want %q", reg.JudgeModel, "big")
 	}
-	text := reg.JudgePromptText
+	w := reg.Witnesses["w1"]
+	text := w.JudgePromptText
 	for _, want := range []string{"Tousen Louvèti", `Write "Anglè", not "Angle".`, "End."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("JudgePromptText missing %q:\n%s", want, text)
@@ -60,11 +61,11 @@ func TestLoadJudge(t *testing.T) {
 	if strings.Contains(text, "{{") {
 		t.Errorf("JudgePromptText still has a placeholder:\n%s", text)
 	}
-	if want := ComputePromptVersion("judge.md", text); reg.JudgePromptVersion != want {
-		t.Errorf("JudgePromptVersion = %q, want %q (hash of the rendered prompt)", reg.JudgePromptVersion, want)
+	if want := ComputePromptVersion("judge.md", text); w.JudgePromptVersion != want {
+		t.Errorf("JudgePromptVersion = %q, want %q (hash of the rendered prompt)", w.JudgePromptVersion, want)
 	}
-	if !strings.HasPrefix(reg.JudgePromptVersion, "judge@") {
-		t.Errorf("JudgePromptVersion = %q, want it to start with judge@", reg.JudgePromptVersion)
+	if !strings.HasPrefix(w.JudgePromptVersion, "judge@") {
+		t.Errorf("JudgePromptVersion = %q, want it to start with judge@", w.JudgePromptVersion)
 	}
 }
 
@@ -87,8 +88,8 @@ func TestJudgePromptVersionFollowsRenderedText(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if a.JudgePromptVersion == b.JudgePromptVersion {
-		t.Errorf("same version %q for different glossaries", a.JudgePromptVersion)
+	if a.Witnesses["w1"].JudgePromptVersion == b.Witnesses["w1"].JudgePromptVersion {
+		t.Errorf("same version %q for different glossaries", a.Witnesses["w1"].JudgePromptVersion)
 	}
 }
 
@@ -97,9 +98,10 @@ func TestLoadWithoutJudge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load returned an error: %v", err)
 	}
-	if reg.JudgeModel != "" || reg.JudgePromptText != "" || reg.JudgePromptVersion != "" {
+	w := reg.Witnesses["w1"]
+	if reg.JudgeModel != "" || w.JudgePromptText != "" || w.JudgePromptVersion != "" {
 		t.Errorf("judge fields set without judge keys: %q %q %q",
-			reg.JudgeModel, reg.JudgePromptText, reg.JudgePromptVersion)
+			reg.JudgeModel, w.JudgePromptText, w.JudgePromptVersion)
 	}
 }
 

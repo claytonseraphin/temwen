@@ -75,6 +75,20 @@ func TestOpenAIClientChat(t *testing.T) {
 	if first["role"] != "system" {
 		t.Errorf("first message role = %v, want system (are the json tags lowercase?)", first["role"])
 	}
+	// Prompt caching is Anthropic only: the system message stays a plain
+	// string, and nothing cache-related is sent.
+	if first["content"] != "test system prompt" {
+		t.Errorf("system content = %v, want the plain string", first["content"])
+	}
+	if _, ok := got["system"]; ok {
+		t.Error("sent a top-level system field; OpenAI-compatible servers take the system message in messages")
+	}
+	if raw, _ := json.Marshal(got); strings.Contains(string(raw), "cache_control") {
+		t.Errorf("request has cache_control: %s", raw)
+	}
+	if reply.CacheWriteTokens != 0 || reply.CacheReadTokens != 0 {
+		t.Errorf("cache tokens = %d write / %d read, want 0 / 0", reply.CacheWriteTokens, reply.CacheReadTokens)
+	}
 }
 
 func TestOpenAIClientErrors(t *testing.T) {

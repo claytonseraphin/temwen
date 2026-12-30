@@ -25,9 +25,12 @@ type Record struct {
 	Result
 	Raw          string `json:"raw"`             // the judge's reply as received, to debug parse errors
 	Error        string `json:"error,omitempty"` // set when the call failed or the reply was unusable
-	InputTokens  int    `json:"input_tokens"`
+	InputTokens  int    `json:"input_tokens"`    // with caching: the uncached part of the prompt only
 	OutputTokens int    `json:"output_tokens"`
-	LatencyMS    int64  `json:"latency_ms"`
+	// Prompt tokens written to and read from the prompt cache.
+	CacheWriteTokens int   `json:"cache_write_tokens"`
+	CacheReadTokens  int   `json:"cache_read_tokens"`
+	LatencyMS        int64 `json:"latency_ms"`
 }
 
 // Grade asks the judge to grade in. It never returns an error: a failed call,
@@ -44,6 +47,8 @@ func (j Judge) Grade(ctx context.Context, in Input) Record {
 	rec.Raw = reply.Content
 	rec.InputTokens = reply.InputTokens
 	rec.OutputTokens = reply.OutputTokens
+	rec.CacheWriteTokens = reply.CacheWriteTokens
+	rec.CacheReadTokens = reply.CacheReadTokens
 	rec.LatencyMS = reply.Latency.Milliseconds()
 
 	if reply.FinishReason != "stop" {

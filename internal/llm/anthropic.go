@@ -30,10 +30,26 @@ type anthropicResponse struct {
 	} `json:"content"`
 
 	StopReason string `json:"stop_reason"`
-	Usage      struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
+	// Usage: with caching, input_tokens counts only the uncached part of the
+	// prompt; the cached part is in the two cache fields (0 when absent).
+	Usage struct {
+		InputTokens              int `json:"input_tokens"`
+		OutputTokens             int `json:"output_tokens"`
+		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 	} `json:"usage"`
+}
+
+// systemBlock is a text block of the top-level system field. CacheControl,
+// when set, marks the end of the prefix the API caches.
+type systemBlock struct {
+	Type         string        `json:"type"`
+	Text         string        `json:"text"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+}
+
+type cacheControl struct {
+	Type string `json:"type"` // "ephemeral": the default 5-minute cache, refreshed by each hit
 }
 
 func NewAnthropicClient(m config.Model) (*AnthropicClient, error) {
@@ -53,7 +69,11 @@ func NewAnthropicClient(m config.Model) (*AnthropicClient, error) {
 	}, nil
 }
 
-func (c *AnthropicClient) Chat(ctx context.Context, messages []Message) (Reply, error) {
+// requestBody builds the Messages API request for messages. System messages
+// go in the top-level system field as one text block, marked for caching
+// unless the model turns caching off: the system prompt is the same on every
+// call of a run, while the user message changes.
+func (c *AnthropicClient) requestBody(messages []Message) map[string]any {
 	var system []string
 	var msgs []Message
 	for _, m := range messages {
@@ -70,7 +90,11 @@ func (c *AnthropicClient) Chat(ctx context.Context, messages []Message) (Reply, 
 		"max_tokens": c.model.MaxTokens,
 	}
 	if len(system) > 0 {
-		body["system"] = strings.Join(system, "\n\n")
+		block := systemBlock{Type: "text", Text: strings.Join(system, "\n\n")}
+		if c.model.CacheEnabled() {
+			block.CacheControl = &cacheControl{Type: "ephemeral"}
+		}
+		body["system"] = []systemBlock{block}
 	}
 	for k, v := range c.model.Extra {
 		body[k] = v
@@ -79,8 +103,11 @@ func (c *AnthropicClient) Chat(ctx context.Context, messages []Message) (Reply, 
 	if c.model.Temperature != nil {
 		body["temperature"] = *c.model.Temperature
 	}
+	return body
+}
 
-	payload, err := json.Marshal(body)
+func (c *AnthropicClient) Chat(ctx context.Context, messages []Message) (Reply, error) {
+	payload, err := json.Marshal(c.requestBody(messages))
 	if err != nil {
 		return Reply{}, fmt.Errorf("encode request: %w", err)
 	}
@@ -120,11 +147,13 @@ func (c *AnthropicClient) Chat(ctx context.Context, messages []Message) (Reply, 
 	}
 
 	return Reply{
-		Content:      strings.Join(text, ""),
-		FinishReason: finishReason(out.StopReason),
-		InputTokens:  out.Usage.InputTokens,
-		OutputTokens: out.Usage.OutputTokens,
-		Latency:      time.Since(start),
+		Content:          strings.Join(text, ""),
+		FinishReason:     finishReason(out.StopReason),
+		InputTokens:      out.Usage.InputTokens,
+		OutputTokens:     out.Usage.OutputTokens,
+		CacheWriteTokens: out.Usage.CacheCreationInputTokens,
+		CacheReadTokens:  out.Usage.CacheReadInputTokens,
+		Latency:          time.Since(start),
 	}, nil
 }
 

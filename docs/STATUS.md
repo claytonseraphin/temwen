@@ -68,7 +68,7 @@ Witness 1 (Colony and Revolution, to 1 January 1804) passes **92.6%** over 3 run
 - [ ] `-no-route` flag and a second no-year handoff case (keeps testing the model's own handoffs)
 - [ ] Render the handoff lines into the prompt from the registry (one source of truth)
 - [ ] Code refusal: when retrieval finds no sources for an in-era question, return the refusal without calling the model
-- [ ] Prompt caching for the Anthropic client (the system prompt is identical on every call)
+- [x] Prompt caching for the Anthropic client (the system prompt is identical on every call): cached system block, cache tokens in run files and the report
 - [ ] Ollama: fix keep-alive (`OLLAMA_KEEP_ALIVE=-1`, larger context) so local runs aren't 10 s per call
 
 ## Witness 2 (completes Phase 1)

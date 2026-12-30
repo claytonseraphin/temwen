@@ -5,10 +5,13 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
 
+// Source is one source text on a witness's shelf. Type is primary,
+// scholarship, notes, literature or image; it is not checked against a list.
 type Source struct {
 	ID     string   `json:"id"`
 	Shelf  string   `json:"shelf"`
@@ -17,7 +20,22 @@ type Source struct {
 	Type   string   `json:"type"`
 	Lang   string   `json:"lang"`
 	Rights []string `json:"rights"`
-	Text   string   `json:"text"`
+	// Perspective says whose view the source gives, for example
+	// "elite and mulâtre perspective (Ardouin)". Optional.
+	Perspective string `json:"perspective"`
+	Text        string `json:"text"`
+}
+
+// Block renders s as the <source> block a model reads: id, title, date and
+// type, then perspective only when it is set, then the full text.
+func Block(s Source) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "<source id=%q title=%q date=%q type=%q", s.ID, s.Title, s.Date, s.Type)
+	if s.Perspective != "" {
+		fmt.Fprintf(&b, " perspective=%q", s.Perspective)
+	}
+	fmt.Fprintf(&b, ">\n%s\n</source>", s.Text)
+	return b.String()
 }
 
 func LoadSources(path string) (map[string]Source, error) {

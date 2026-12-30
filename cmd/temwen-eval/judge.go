@@ -15,9 +15,10 @@ import (
 // errNoJudge explains what the registry needs before -judge can be used.
 const errNoJudge = "-judge needs judge_model and judge_prompt in the registry"
 
-// newJudge builds the judge configured in the registry. Like the witness
-// client, it reads the API key here, so a missing key fails before any call.
-func newJudge(reg *config.Registry) (*judge.Judge, error) {
+// newJudge builds the judge configured in the registry, with the judge prompt
+// rendered for witness w (its glossary). Like the witness client, it reads
+// the API key here, so a missing key fails before any call.
+func newJudge(reg *config.Registry, w config.Witness) (*judge.Judge, error) {
 	if reg.JudgeModel == "" {
 		return nil, errors.New(errNoJudge)
 	}
@@ -29,8 +30,8 @@ func newJudge(reg *config.Registry) (*judge.Judge, error) {
 	return &judge.Judge{
 		Client:        client,
 		ModelID:       model.ID,
-		Prompt:        reg.JudgePromptText,
-		PromptVersion: reg.JudgePromptVersion,
+		Prompt:        w.JudgePromptText,
+		PromptVersion: w.JudgePromptVersion,
 	}, nil
 }
 

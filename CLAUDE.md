@@ -12,7 +12,7 @@ Current phase: **Phase 1 — Witnesses 1 and 2, text only.** Voice, retrieval (P
 - **Small, focused changes.** One feature or fix per change, with its tests. Don't refactor unrelated code in the same change.
 - **Before saying a task is done**, run: `gofmt -l .` (must print nothing), `go vet ./...`, `go build ./...`, `go test ./...`. CI runs the same checks.
 - **Never loosen a check or validation rule to make a test pass.** If a rule is tightened and old test data breaks, update the test data.
-- **Never edit `evals/cases.jsonl` expectations, `evals/reviews.jsonl`, `data/glossary.jsonl` or `evals/kreyol-rules.jsonl` without asking.** These encode the owner's historical and linguistic judgment.
+- **Never edit `evals/cases-*.jsonl` expectations, `evals/reviews.jsonl`, `data/glossary.jsonl` or `evals/kreyol-rules.jsonl` without asking.** These encode the owner's historical and linguistic judgment.
 - **Kreyòl quality is judged by the owner, a native speaker.** Don't "correct" Kreyòl phrasing on your own; flag what looks off and ask.
 - **Before blaming a model for an answer, print exactly what it received** (the rendered system prompt and user message). Truncated or wrong inputs have caused "model failures" before.
 
@@ -23,7 +23,8 @@ Current phase: **Phase 1 — Witnesses 1 and 2, text only.** Voice, retrieval (P
 ```bash
 go test ./...                                  # all tests
 go test ./internal/evals/ -run TestCheck -v    # one package / one test (use -count=1 to bypass cache)
-go run ./cmd/temwen-eval                       # run the eval cases (from the repo root)
+go run ./cmd/temwen-eval                       # run w1's eval cases (from the repo root)
+go run ./cmd/temwen-eval -witness w2           # run another witness: evals/cases-w2.jsonl, data/sources/sources-<shelf>.jsonl
 go run ./cmd/temwen-eval -model claude-haiku-think   # run with another registry model instead of default_model
 go run ./cmd/temwen-eval -print-prompt         # show exactly what the model receives as its system prompt (no API key, no model call)
 gofmt -w .                                     # format
@@ -40,9 +41,9 @@ The Anthropic model needs `ANTHROPIC_API_KEY` exported in the shell. Never print
 ## Layout
 
 ```
-cmd/temwen-eval/       eval runner (package main): load → loop over cases → chat → parse → check → report
+cmd/temwen-eval/       eval runner (package main): load → loop over cases → chat → parse → check → report; -witness picks the witness (default w1)
 internal/config/       registry loader (registry.yaml → Registry: witnesses, models, glossary)
-internal/glossary/     glossary Entry, Load, Render (Kreyòl terms rendered into prompts)
+internal/glossary/     glossary Entry, Load, ForWitness, Render (Kreyòl terms rendered into prompts, per witness)
 internal/kreyolrules/  Rule, Load, Render, ApplyAutoFix (phrases or regexes to avoid: rendered into prompts, checked, auto-fixed)
 internal/llm/          ChatModel interface + OpenAIClient + AnthropicClient, New(model) picks by provider
 internal/sources/      Source struct, Load → map[id]Source
@@ -52,7 +53,7 @@ config/registry.yaml   witnesses, models, default_model, glossary path
 prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}} and {{kreyol_rules}}
 data/glossary.jsonl    shared Kreyòl glossary
 data/sources/          source texts, one JSONL file per witness shelf
-evals/                 cases.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gitignored)
+evals/                 cases-<witness>.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gitignored)
 docs/                  design docs, status, diagrams
 ```
 
@@ -62,7 +63,7 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 
 ## Architecture
 
-**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt, glossary and Kreyòl rules paths **relative to the registry file**, loads and renders the glossary and the rules once, replaces `{{glossary}}` and `{{kreyol_rules}}` in each prompt (error if a placeholder is used with no file configured), then computes `PromptVersion` as `<prompt file name>@<first 12 hash characters>` (e.g. `witness-1@cc2fd71b9ef0`), hashing the **rendered** prompt. Then `validate` (handoff targets exist, no self-handoff, `default_max_words` > 0 when set) and `validateModels`.
+**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt, glossary and Kreyòl rules paths **relative to the registry file**, loads the glossary (checking its `witnesses` IDs against the registry) and the rules once, renders the glossary **per witness** (shared entries + that witness's, `glossary.ForWitness`), replaces `{{glossary}}` and `{{kreyol_rules}}` in each witness prompt and in the judge prompt rendered for that witness (`Witness.JudgePromptText`/`JudgePromptVersion`, so the judge sees the glossary of the witness it grades) (error if a placeholder is used with no file configured), then computes `PromptVersion` as `<prompt file name>@<first 12 hash characters>` (e.g. `witness-1@cc2fd71b9ef0`), hashing the **rendered** prompt. Then `validate` (handoffs: keyed by target, `direction` earlier/later with one per side, `era` and ht/fr/en `lines` required, no self-handoff, a target with no witness yet allowed; `default_max_words` > 0 when set) and `validateModels`.
 
 **Witness `default_max_words`** (optional int in `registry.yaml`): the witness's `spoken_length` limit when a case sets no `max_words`. A `*int`, so an explicit `0` is a load error, not "unset"; `Witness.MaxWords()` returns 0 when unset.
 
@@ -80,7 +81,7 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 ## Models (`config/registry.yaml`)
 
 - `openai-compatible` (mlx_lm.server, Ollama, LM Studio): requires `url`. `model` may be empty — then it is omitted and the server uses its loaded model.
-- `anthropic`: requires `model` and `api_key_env` (the **name** of the env var); `url` defaults to the Messages API. The key is read in `NewAnthropicClient`, not at load time. System messages go in the top-level `system` field; only `text` content blocks are read; `end_turn`/`stop_sequence` → `stop`, `max_tokens` → `length`.
+- `anthropic`: requires `model` and `api_key_env` (the **name** of the env var); `url` defaults to the Messages API. The key is read in `NewAnthropicClient`, not at load time. System messages go in the top-level `system` field as one text block with `cache_control: ephemeral` (prompt caching; `cache: false` on the model turns it off; nothing variable may go in the system prompt, or the cache never hits); cache tokens are saved as `cache_write_tokens`/`cache_read_tokens`; only `text` content blocks are read; `end_turn`/`stop_sequence` → `stop`, `max_tokens` → `length`.
 - `extra` is merged into the request body as-is for model-specific options.
 - **Thinking stays disabled for witness turns by default**: it counts toward `max_tokens` and can leave no room for the answer:
   - Qwen: `extra: {chat_template_kwargs: {enable_thinking: false}}`
@@ -94,11 +95,11 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 
 All data files are **JSONL: one complete JSON object per line**, no trailing commas, no multi-line records. Loaders skip blank lines, report errors as `<path> line <n>: …`, require key fields and reject duplicate IDs.
 
-- `evals/cases.jsonl` — the test: `case_id`, `witness`, `lang` (`ht`, `fr` or `en`), `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`, `max_words` (optional, overrides the witness's `default_max_words` and the built-in 90-word `spoken_length` limit; must not be negative)}.
+- `evals/cases-<witness>.jsonl` — the test, one file per witness (every case's `witness` must match): `case_id`, `witness`, `lang` (`ht`, `fr` or `en`), `question`, `source_ids`, `reference_answers` (owner-written ideal answers), `expect` {`must_include`, `must_not_include`, `no_numbers`, `expected_sources`, `allowed_sources`, `should_handoff`, `max_words` (optional, overrides the witness's `default_max_words` and the built-in 90-word `spoken_length` limit; must not be negative)}.
 - `evals/reviews.jsonl` — what happened: `case_id`, `reviewed_at`, `model`, `prompt_version`, `model_answer`, `corrected_answer`, `issues` (tags), `notes`. Append-only.
 - `evals/kreyol-rules.jsonl` — exactly one of `avoid` (a specific phrase) or `avoid_regex` (Go regexp, matched ignoring case, whole words only); `prefer` (list, best first), `auto_fix` (optional: replace with `prefer[0]`), `kind` (optional: `spelling` only warns, `word` and `grammar` fail the check; default `grammar`), `note`. Regex rules also require `display`, the line shown in the prompt instead of the regex, and `prefer[0]` may use groups (`an $1`; write `${1}` before a letter or digit). In JSON, double the backslashes: `"\\bnan (1[0-9]{3})\\b"`. Rules are narrow phrases, never grammar generalizations ("sou Dèlma" is correct Kreyòl).
 - `internal/evals/months.go` — month names (Kreyòl, French, English, known misspellings) for `dates_supported`. Don't add variants without asking the owner. Names that are also common words (`me`, `mas`, `out`, `may`, `march`) count only right before a 4-digit year or right after "mwa".
-- `data/glossary.jsonl` — `kreyol`, `french`, `english` (optional), `type` (person/place/term), `aliases`.
+- `data/glossary.jsonl` — `kreyol`, `french`, `english` (optional), `type` (person/place/term), `aliases`, `witnesses` (optional list of registry witness IDs: the entry is rendered only for them; missing or empty = shared by every witness). Every ID must be a registry witness (planned ones like w3 are an error until registered). The same `kreyol` may repeat only in entries whose witness sets don't overlap (a shared entry overlaps with all), e.g. "Okap" = Cap-Français for `["w1"]`, Cap-Haïtien for `["w2"]`.
 - `data/sources/*.jsonl` — `id`, `shelf`, `title`, `date`, `type` (primary/scholarship/notes), `lang`, `rights` (list, e.g. `pd-us`, `pd-fr`, `notes`), `text` (**full text, never abbreviated with `...`**).
 
 Issue tags in use: `kreyol_phrasing`, `kreyol_grammar`, `citation_fabricated`, `citation_overlist`, `citation_missing`, `answered_without_sources`, `overstated_source`, `unsupported_claim`, `missing_fact`, `banned_content`, `too_long`, `format`, `missed_handoff`, `guessed`.

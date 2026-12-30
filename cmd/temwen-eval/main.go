@@ -21,11 +21,26 @@ import (
 	"github.com/claytonseraphin/temwen/internal/witness"
 )
 
-// Data files, relative to the repo root the runner is started from.
-const (
-	casesPath   = "evals/cases.jsonl"
-	sourcesPath = "data/sources/sources-w1.jsonl"
-)
+// witnessData returns a witness's data files, relative to the repo root the
+// runner is started from: its cases, evals/cases-<witness id>.jsonl, and its
+// sources, data/sources/sources-<source_shelf>.jsonl.
+func witnessData(w config.Witness) (casesPath, sourcesPath string, err error) {
+	if w.SourceShelf == "" {
+		return "", "", fmt.Errorf("witness %s: source_shelf is required to find its sources", w.ID)
+	}
+	return "evals/cases-" + w.ID + ".jsonl", "data/sources/sources-" + w.SourceShelf + ".jsonl", nil
+}
+
+// checkCaseWitness makes sure every case in a witness's case file is for that
+// witness, so no case is run with another witness's prompt and sources.
+func checkCaseWitness(cases []evals.Case, witnessID, path string) error {
+	for _, c := range cases {
+		if c.Witness != witnessID {
+			return fmt.Errorf("%s: case %s is for witness %s, not %s", path, c.CaseID, c.Witness, witnessID)
+		}
+	}
+	return nil
+}
 
 func joinOrNone(items []string) string {
 	if len(items) == 0 {
@@ -59,6 +74,16 @@ func selectModel(reg *config.Registry, id string) (config.Model, error) {
 		return config.Model{}, fmt.Errorf("unknown model %q, want one of: %s", id, strings.Join(known, ", "))
 	}
 	return model, nil
+}
+
+// selectWitness returns the witness with the given ID from the registry.
+func selectWitness(reg *config.Registry, id string) (config.Witness, error) {
+	w, ok := reg.Witnesses[id]
+	if !ok {
+		known := slices.Sorted(maps.Keys(reg.Witnesses))
+		return config.Witness{}, fmt.Errorf("unknown witness %q, want one of: %s", id, strings.Join(known, ", "))
+	}
+	return w, nil
 }
 
 // batch holds what stays the same across the runs of one eval invocation.
@@ -100,6 +125,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 	passed, failed, errored, warned := 0, 0, 0, 0
 	// The judge's counts, apart: clean = no failed criterion and no error.
 	judgeClean, judgeFlagged, judgeErrors := 0, 0, 0
+	var witnessCache, judgeCache cacheTally // prompt-cache activity of this run
 
 	for _, c := range b.cases {
 		if c.Witness != b.witness.ID {
@@ -124,13 +150,13 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			GitDirty:      b.dirty,
 		}
 
-		// A question about a later era is handed off without asking the model.
-		routed := witness.RouteByYear(c.Question, b.witness)
+		// A question about another era is handed off without asking the model.
+		target, handoff, routed := witness.RouteByYear(c.Question, b.witness)
 		record.Routed = routed
 
 		var reply llm.Reply
 		if routed {
-			reply, err = routedReply(b.witness, c.Lang)
+			reply, err = routedReply(b.witness.ID, target, handoff, c.Lang)
 			if err != nil {
 				return fmt.Errorf("case %s: %w", c.CaseID, err)
 			}
@@ -163,6 +189,9 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 		record.Checks = results
 		record.InputTokens = reply.InputTokens
 		record.OutputTokens = reply.OutputTokens
+		record.CacheWriteTokens = reply.CacheWriteTokens
+		record.CacheReadTokens = reply.CacheReadTokens
+		witnessCache.add(reply.CacheWriteTokens, reply.CacheReadTokens)
 		record.LatencyMS = reply.Latency.Milliseconds()
 
 		// The judge grades the raw answer, like the checks. A routed answer is
@@ -175,6 +204,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			}
 			rec := b.judge.Grade(ctx, in)
 			record.Judge = &rec
+			judgeCache.add(rec.CacheWriteTokens, rec.CacheReadTokens)
 			judgeReport = judgeLines(rec)
 
 			sum.addJudge(c.CaseID, rec)
@@ -205,7 +235,8 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 			failed++
 		}
 
-		usage := fmt.Sprintf("(%d tokens out, %s)", reply.OutputTokens, reply.Latency.Round(100*time.Millisecond))
+		usage := fmt.Sprintf("(%d tokens out, %s%s)", reply.OutputTokens, reply.Latency.Round(100*time.Millisecond),
+			cacheUsage(reply.CacheWriteTokens, reply.CacheReadTokens))
 		if routed {
 			usage = "ROUTED"
 		}
@@ -236,10 +267,19 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 	if b.judge != nil {
 		fmt.Printf("judge (advisory): %d clean / %d flagged / %d errors\n", judgeClean, judgeFlagged, judgeErrors)
 	}
+	// Zero reads on a caching model means the system prompt changed between
+	// calls (or is under the model's minimum cacheable length).
+	if caches(b.model) || witnessCache != (cacheTally{}) {
+		fmt.Printf("witness cache: %s\n", witnessCache)
+	}
+	if b.judge != nil {
+		fmt.Printf("judge cache: %s\n", judgeCache)
+	}
 	return nil
 }
 
 func main() {
+	witnessID := flag.String("witness", "w1", "witness ID from the registry: picks its prompt, evals/cases-<id>.jsonl and data/sources/sources-<source_shelf>.jsonl")
 	showPrompt := flag.Bool("print-prompt", false, "print the rendered system prompt and its version, then exit")
 	modelID := flag.String("model", "", "model ID from the registry (default: its default_model)")
 	runs := flag.Int("runs", 1, "run the whole case set this many times, one run file each")
@@ -267,9 +307,13 @@ func main() {
 		log.Fatalf("load registry: %v", err)
 	}
 
-	selected, ok := reg.Witnesses["w1"]
-	if !ok {
-		log.Fatalf("witness w1 not found in registry")
+	selected, err := selectWitness(reg, *witnessID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	casesPath, sourcesPath, err := witnessData(selected)
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	// Before llm.New, so it needs no API key.
@@ -279,7 +323,7 @@ func main() {
 			if reg.JudgeModel == "" {
 				log.Fatal(errNoJudge)
 			}
-			text, version = reg.JudgePromptText, reg.JudgePromptVersion
+			text, version = selected.JudgePromptText, selected.JudgePromptVersion
 		}
 		if err := printPrompt(os.Stdout, text, version); err != nil {
 			log.Fatal(err)
@@ -289,7 +333,7 @@ func main() {
 
 	// Before the witness client: calibration needs only the judge.
 	if *calibrateJudge {
-		agreed, err := calibrate(ctx, reg, selected, *judgeRepeat)
+		agreed, err := calibrate(ctx, reg, selected, casesPath, sourcesPath, *judgeRepeat)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -312,7 +356,7 @@ func main() {
 	// Built before any call, so a missing judge key fails early.
 	var j *judge.Judge
 	if *useJudge {
-		j, err = newJudge(reg)
+		j, err = newJudge(reg, selected)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -329,6 +373,9 @@ func main() {
 	cases, err := evals.LoadCases(casesPath)
 	if err != nil {
 		log.Fatalf("load eval cases: %v", err)
+	}
+	if err := checkCaseWitness(cases, selected.ID, casesPath); err != nil {
+		log.Fatal(err)
 	}
 
 	commit, dirty, err := gitState(".")
