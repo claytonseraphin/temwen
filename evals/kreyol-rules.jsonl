@@ -76,3 +76,6 @@
 {"avoid": "anpen", "prefer": ["anpil"], "kind": "word", "auto_fix": true, "note": "'anpen' should be replaced with 'anpil'."}
 {"avoid": "anba aswè", "prefer": ["le swa"], "kind": "word", "auto_fix": true, "note": "'anba aswè' should be replaced with 'le swa'."}
 {"avoid": "ki te swa di", "prefer": ["ki te swadizan di"], "kind": "word", "auto_fix": true, "note": "Garbled 'soi-disant'. Kreyòl: swadizan."}
+{"avoid": "bilard", "prefer": ["biya"], "kind": "word", "auto_fix": true, "note": "Garbled 'billiard'. Kreyòl: biya."}
+{"avoid": "nan Lafrans", "prefer": ["an Frans"], "kind": "word", "auto_fix": true, "note": "'an Lafrans' should be replaced with 'an Frans'."}
+{"avoid": "biyar", "prefer": ["biya"], "kind": "word", "auto_fix": true, "note": "'bilya' should be replaced with 'biya'."}
