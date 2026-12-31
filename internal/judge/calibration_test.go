@@ -17,13 +17,16 @@ func writeCalibration(t *testing.T, content string) string {
 	return path
 }
 
-const validItem = `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "from": "run.jsonl", "spoken": "Tout moun fèt esklav.", "expect": {"faithfulness": "fail"}, "note": "born free, not born enslaved"}`
+// knownWitnesses stands in for the registry's witness IDs.
+var knownWitnesses = map[string]bool{"w1": true, "w2": true}
+
+const validItem = `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "witness": "w1", "from": "run.jsonl", "spoken": "Tout moun fèt esklav.", "expect": {"faithfulness": "fail"}, "note": "born free, not born enslaved"}`
 
 func TestLoadCalibration(t *testing.T) {
 	path := writeCalibration(t, validItem+"\n\n"+
-		`{"id": "cal-002", "status": "draft", "case_id": "w1-0001", "from": "run2.jsonl", "spoken": "A.", "expect": {"faithfulness": "pass", "completeness": "pass"}}`+"\n")
+		`{"id": "cal-002", "status": "draft", "case_id": "w1-0001", "witness": "w1", "from": "run2.jsonl", "spoken": "A.", "expect": {"faithfulness": "pass", "completeness": "pass"}}`+"\n")
 
-	items, err := LoadCalibration(path)
+	items, err := LoadCalibration(path, knownWitnesses)
 	if err != nil {
 		t.Fatalf("LoadCalibration returned an error: %v", err)
 	}
@@ -31,7 +34,7 @@ func TestLoadCalibration(t *testing.T) {
 		t.Fatalf("got %d items, want 2 (the blank line should be skipped)", len(items))
 	}
 	want := CalibrationItem{
-		ID: "cal-001", Status: StatusApproved, CaseID: "w1-0005", From: "run.jsonl", Spoken: "Tout moun fèt esklav.",
+		ID: "cal-001", Status: StatusApproved, CaseID: "w1-0005", Witness: "w1", From: "run.jsonl", Spoken: "Tout moun fèt esklav.",
 		Expect: map[string]string{"faithfulness": "fail"}, Note: "born free, not born enslaved",
 	}
 	if !reflect.DeepEqual(items[0], want) {
@@ -48,28 +51,30 @@ func TestLoadCalibrationErrors(t *testing.T) {
 		content string
 		wantErr string
 	}{
-		{"missing spoken", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "from": "r", "expect": {"tone": "pass"}}`, "line 1: id, case_id, from and spoken are required"},
-		{"missing from", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "spoken": "A.", "expect": {"tone": "pass"}}`, "line 1: id, case_id, from and spoken are required"},
-		{"no expected verdict", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "from": "r", "spoken": "A.", "expect": {}}`, "line 1: expect needs at least one verdict"},
-		{"unknown criterion", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "from": "r", "spoken": "A.", "expect": {"accuracy": "pass"}}`, `line 1: expect: unknown criterion "accuracy"`},
-		{"bad verdict", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "from": "r", "spoken": "A.", "expect": {"tone": "FAIL"}}`, `line 1: expect: tone: verdict "FAIL"`},
-		{"na outside completeness", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "from": "r", "spoken": "A.", "expect": {"tone": "na"}}`, `expect: tone: "na" is only allowed for completeness`},
-		{"unknown field", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "from": "r", "spoken": "A.", "expect": {"tone": "pass"}, "verdict": "pass"}`, `line 1: json: unknown field "verdict"`},
-		{"missing status", `{"id": "cal-001", "case_id": "w1-0005", "from": "r", "spoken": "A.", "expect": {"tone": "pass"}}`, `line 1: status "", want "draft" or "approved"`},
-		{"unknown status", `{"id": "cal-001", "status": "ok", "case_id": "w1-0005", "from": "r", "spoken": "A.", "expect": {"tone": "pass"}}`, `line 1: status "ok", want "draft" or "approved"`},
+		{"missing spoken", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "witness": "w1", "from": "r", "expect": {"tone": "pass"}}`, "line 1: id, case_id, from and spoken are required"},
+		{"missing from", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "witness": "w1", "spoken": "A.", "expect": {"tone": "pass"}}`, "line 1: id, case_id, from and spoken are required"},
+		{"no expected verdict", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "witness": "w1", "from": "r", "spoken": "A.", "expect": {}}`, "line 1: expect needs at least one verdict"},
+		{"unknown criterion", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "witness": "w1", "from": "r", "spoken": "A.", "expect": {"accuracy": "pass"}}`, `line 1: expect: unknown criterion "accuracy"`},
+		{"bad verdict", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "witness": "w1", "from": "r", "spoken": "A.", "expect": {"tone": "FAIL"}}`, `line 1: expect: tone: verdict "FAIL"`},
+		{"na outside completeness", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "witness": "w1", "from": "r", "spoken": "A.", "expect": {"tone": "na"}}`, `expect: tone: "na" is only allowed for completeness`},
+		{"unknown field", `{"id": "cal-001", "status": "approved", "case_id": "w1-0005", "witness": "w1", "from": "r", "spoken": "A.", "expect": {"tone": "pass"}, "verdict": "pass"}`, `line 1: json: unknown field "verdict"`},
+		{"missing status", `{"id": "cal-001", "case_id": "w1-0005", "witness": "w1", "from": "r", "spoken": "A.", "expect": {"tone": "pass"}}`, `line 1: status "", want "draft" or "approved"`},
+		{"unknown status", `{"id": "cal-001", "status": "ok", "case_id": "w1-0005", "witness": "w1", "from": "r", "spoken": "A.", "expect": {"tone": "pass"}}`, `line 1: status "ok", want "draft" or "approved"`},
+		{"missing witness", `{"id": "cal-007", "status": "approved", "case_id": "w1-0005", "from": "r", "spoken": "A.", "expect": {"tone": "pass"}}`, "line 1: cal-007: witness is required"},
+		{"unknown witness", `{"id": "cal-007", "status": "approved", "case_id": "w3-0001", "witness": "w3", "from": "r", "spoken": "A.", "expect": {"tone": "pass"}}`, `line 1: cal-007: unknown witness "w3", want one of: w1, w2`},
 		{"duplicate id", validItem + "\n" + validItem, `line 2: duplicate id "cal-001"`},
 		{"invalid JSON", "{", "line 1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := LoadCalibration(writeCalibration(t, tt.content))
+			_, err := LoadCalibration(writeCalibration(t, tt.content), knownWitnesses)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("expected an error containing %q, got %v", tt.wantErr, err)
 			}
 		})
 	}
 
-	if _, err := LoadCalibration(filepath.Join(t.TempDir(), "missing.jsonl")); err == nil || !strings.Contains(err.Error(), "read calibration") {
+	if _, err := LoadCalibration(filepath.Join(t.TempDir(), "missing.jsonl"), knownWitnesses); err == nil || !strings.Contains(err.Error(), "read calibration") {
 		t.Errorf("missing file: error = %v", err)
 	}
 }

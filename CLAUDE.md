@@ -27,6 +27,7 @@ go run ./cmd/temwen-eval                       # run w1's eval cases (from the r
 go run ./cmd/temwen-eval -witness w2           # run another witness: evals/cases-w2.jsonl, data/sources/sources-<shelf>.jsonl
 go run ./cmd/temwen-eval -model claude-haiku-think   # run with another registry model instead of default_model
 go run ./cmd/temwen-eval -print-prompt         # show exactly what the model receives as its system prompt (no API key, no model call)
+go run ./cmd/temwen-eval -calibrate-judge -judge-repeat 3   # grade evals/judge-calibration.jsonl (every witness; -witness wN for one)
 gofmt -w .                                     # format
 ```
 

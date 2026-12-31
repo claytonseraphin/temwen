@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/claytonseraphin/temwen/internal/jsonl"
 )
@@ -21,21 +22,23 @@ const (
 // with. Once the owner has approved them, the judge must agree before its
 // verdicts are trusted.
 type CalibrationItem struct {
-	ID     string            `json:"id"`
-	Status string            `json:"status"` // StatusDraft or StatusApproved
-	CaseID string            `json:"case_id"`
-	From   string            `json:"from"`   // where the answer came from, e.g. a run file name
-	Spoken string            `json:"spoken"` // the full spoken answer, copied, so it outlives the run file
-	Expect map[string]string `json:"expect"` // criterion → verdict; only the criteria the owner has judged
-	Note   string            `json:"note"`   // why the verdicts hold
+	ID      string            `json:"id"`
+	Status  string            `json:"status"` // StatusDraft or StatusApproved
+	CaseID  string            `json:"case_id"`
+	Witness string            `json:"witness"` // registry witness ID: picks the judge prompt, cases and sources
+	From    string            `json:"from"`    // where the answer came from, e.g. a run file name
+	Spoken  string            `json:"spoken"`  // the full spoken answer, copied, so it outlives the run file
+	Expect  map[string]string `json:"expect"`  // criterion → verdict; only the criteria the owner has judged
+	Note    string            `json:"note"`    // why the verdicts hold
 }
 
 // LoadCalibration reads a calibration file: one item per line, blank lines
-// skipped. id, case_id, from, spoken and at least one expected verdict are
-// required, and status must be "draft" or "approved". Expected criteria must
-// be known, with "pass" or "fail" ("na" only for completeness); ids must be
+// skipped. id, case_id, witness, from, spoken and at least one expected
+// verdict are required, and status must be "draft" or "approved". witness
+// must be in witnesses, the registry's witness IDs. Expected criteria must be
+// known, with "pass" or "fail" ("na" only for completeness); ids must be
 // unique.
-func LoadCalibration(path string) ([]CalibrationItem, error) {
+func LoadCalibration(path string, witnesses map[string]bool) ([]CalibrationItem, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("read calibration: %w", err)
@@ -61,6 +64,13 @@ func LoadCalibration(path string) ([]CalibrationItem, error) {
 		}
 		if it.ID == "" || it.CaseID == "" || it.From == "" || it.Spoken == "" {
 			return nil, fmt.Errorf("%s line %d: id, case_id, from and spoken are required", path, lineNumber)
+		}
+		if it.Witness == "" {
+			return nil, fmt.Errorf("%s line %d: %s: witness is required", path, lineNumber, it.ID)
+		}
+		if !witnesses[it.Witness] {
+			known := strings.Join(slices.Sorted(maps.Keys(witnesses)), ", ")
+			return nil, fmt.Errorf("%s line %d: %s: unknown witness %q, want one of: %s", path, lineNumber, it.ID, it.Witness, known)
 		}
 		if it.Status != StatusDraft && it.Status != StatusApproved {
 			return nil, fmt.Errorf("%s line %d: status %q, want %q or %q", path, lineNumber, it.Status, StatusDraft, StatusApproved)

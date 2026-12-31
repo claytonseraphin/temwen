@@ -279,7 +279,7 @@ func (b batch) runOnce(ctx context.Context, name string, run, total int, sum *su
 }
 
 func main() {
-	witnessID := flag.String("witness", "w1", "witness ID from the registry: picks its prompt, evals/cases-<id>.jsonl and data/sources/sources-<source_shelf>.jsonl")
+	witnessID := flag.String("witness", "w1", "witness ID from the registry: picks its prompt, evals/cases-<id>.jsonl and data/sources/sources-<source_shelf>.jsonl; with -calibrate-judge, runs only that witness's items (default there: every item)")
 	showPrompt := flag.Bool("print-prompt", false, "print the rendered system prompt and its version, then exit")
 	modelID := flag.String("model", "", "model ID from the registry (default: its default_model)")
 	runs := flag.Int("runs", 1, "run the whole case set this many times, one run file each")
@@ -287,6 +287,12 @@ func main() {
 	judgeRepeat := flag.Int("judge-repeat", 1, "with -calibrate-judge, grade each saved answer this many times")
 	useJudge := flag.Bool("judge", false, "grade each answer with the registry's judge_model (one extra model call per case); with -print-prompt, print the judge prompt")
 	flag.Parse()
+	witnessSet := false // -calibrate-judge runs every witness's items unless -witness is given
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "witness" {
+			witnessSet = true
+		}
+	})
 
 	if *runs < 1 {
 		log.Fatalf("-runs must be at least 1, got %d", *runs)
@@ -305,6 +311,23 @@ func main() {
 	reg, err := config.Load("config/registry.yaml")
 	if err != nil {
 		log.Fatalf("load registry: %v", err)
+	}
+
+	// Before the witness client: calibration needs only the judge, and each
+	// item names its own witness.
+	if *calibrateJudge {
+		only := ""
+		if witnessSet {
+			only = *witnessID
+		}
+		agreed, err := calibrate(ctx, reg, only, *judgeRepeat)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if !agreed {
+			os.Exit(1)
+		}
+		return
 	}
 
 	selected, err := selectWitness(reg, *witnessID)
@@ -327,18 +350,6 @@ func main() {
 		}
 		if err := printPrompt(os.Stdout, text, version); err != nil {
 			log.Fatal(err)
-		}
-		return
-	}
-
-	// Before the witness client: calibration needs only the judge.
-	if *calibrateJudge {
-		agreed, err := calibrate(ctx, reg, selected, casesPath, sourcesPath, *judgeRepeat)
-		if err != nil {
-			log.Fatal(err)
-		}
-		if !agreed {
-			os.Exit(1)
 		}
 		return
 	}
