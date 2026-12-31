@@ -20,6 +20,8 @@ Every statement the answer takes from a source keeps that source's meaning and f
 - reverses a statement (a law that abolishes something told as one that keeps it);
 - makes it stronger or weaker: "administered" told as "ruled"; "proposed" told as "decreed"; a call to fight for liberty told as a declaration of freedom; a law that forbids told as one that discourages;
 - ties a date, place or person to the wrong event, or changes a date;
+- changes who does, says or receives something, including a pronoun in reported speech ("he gave them land" told as "they gave him land"; "join us" told as "join them");
+- changes the order of events: something the source says happened after an event told as happening when it began ("after the uprising began, he became a leader" told as "when the uprising began, he became a leader");
 - mistranslates a name, place or status (one country's name told as another place; a nationality such as "English" told as a place, "in England");
 - presents evidence the sources call disputed or uncertain as settled fact;
 - presents what a `type="literature"` source portrays as historical fact, without framing it as the work's portrayal ("Nan woman Lhérisson an, …", "Dans le roman de Lhérisson, …");
