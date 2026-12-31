@@ -7,12 +7,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/claytonseraphin/temwen/internal/config"
 	"github.com/claytonseraphin/temwen/internal/evals"
 	"github.com/claytonseraphin/temwen/internal/judge"
+	"github.com/claytonseraphin/temwen/internal/llm"
 	"github.com/claytonseraphin/temwen/internal/sources"
 )
 
@@ -21,35 +23,50 @@ import (
 type calibrationRecord struct {
 	ID         string            `json:"id"`
 	CaseID     string            `json:"case_id"`
+	Witness    string            `json:"witness"`
 	Run        int               `json:"run"` // 1 to -judge-repeat
 	Expect     map[string]string `json:"expect"`
 	Agreements []judge.Agreement `json:"agreements"`
 	Judge      judge.Record      `json:"judge"`
 }
 
+// calibrationData is what calibration loads for one witness: its cases and
+// its sources.
+type calibrationData struct {
+	cases   []evals.Case
+	sources map[string]sources.Source
+}
+
 // calibrationInputs checks every item against its case and builds what the
-// judge sees for it. It runs before any judge call, so a bad item costs
-// nothing. Items must belong to witnessID, the witness whose sources are
-// loaded.
-func calibrationInputs(items []judge.CalibrationItem, cases []evals.Case, srcs map[string]sources.Source, witnessID string) ([]judge.Input, error) {
-	byID := map[string]evals.Case{}
-	for _, c := range cases {
-		byID[c.CaseID] = c
+// judge sees for it, from the cases and sources of the item's witness. It runs
+// before any judge call, so a bad item costs nothing.
+func calibrationInputs(items []judge.CalibrationItem, data map[string]calibrationData) ([]judge.Input, error) {
+	byWitness := map[string]map[string]evals.Case{}
+	for id, d := range data {
+		byID := map[string]evals.Case{}
+		for _, c := range d.cases {
+			byID[c.CaseID] = c
+		}
+		byWitness[id] = byID
 	}
 
 	inputs := make([]judge.Input, 0, len(items))
 	for _, it := range items {
-		c, ok := byID[it.CaseID]
+		d, ok := data[it.Witness]
 		if !ok {
-			return nil, fmt.Errorf("%s: unknown case %q", it.ID, it.CaseID)
+			return nil, fmt.Errorf("%s: no cases or sources loaded for witness %s", it.ID, it.Witness)
 		}
-		if c.Witness != witnessID {
-			return nil, fmt.Errorf("%s: case %s is for witness %s; only %s's sources are loaded", it.ID, c.CaseID, c.Witness, witnessID)
+		c, ok := byWitness[it.Witness][it.CaseID]
+		if !ok {
+			return nil, fmt.Errorf("%s: unknown case %q for witness %s", it.ID, it.CaseID, it.Witness)
+		}
+		if c.Witness != it.Witness {
+			return nil, fmt.Errorf("%s: case %s is for witness %s, but the item is for %s", it.ID, c.CaseID, c.Witness, it.Witness)
 		}
 		if err := it.CheckQuestionType(c.QuestionType); err != nil {
 			return nil, err
 		}
-		in, err := judgeInput(c, srcs, it.Spoken)
+		in, err := judgeInput(c, d.sources, it.Spoken)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", it.ID, err)
 		}
@@ -58,17 +75,51 @@ func calibrationInputs(items []judge.CalibrationItem, cases []evals.Case, srcs m
 	return inputs, nil
 }
 
-// runCalibration grades each item repeat times, prints each result to out and
-// passes each record to save. inputs[i] is the judge input of items[i].
-func runCalibration(ctx context.Context, out io.Writer, j *judge.Judge, items []judge.CalibrationItem, inputs []judge.Input, repeat int, save func(calibrationRecord) error) (*calibrationTally, error) {
+// itemWitnesses returns the witness IDs of items, each once, in the order
+// first seen.
+func itemWitnesses(items []judge.CalibrationItem) []string {
+	var ids []string
+	seen := map[string]bool{}
+	for _, it := range items {
+		if !seen[it.Witness] {
+			seen[it.Witness] = true
+			ids = append(ids, it.Witness)
+		}
+	}
+	return ids
+}
+
+// calibrationJudges returns one judge per witness ID, all on client, each with
+// the judge prompt rendered for its witness. Items of the same witness share
+// it, so it is rendered (and cached by the model) once per witness.
+func calibrationJudges(client llm.ChatModel, modelID string, reg *config.Registry, witnessIDs []string) (map[string]*judge.Judge, error) {
+	judges := map[string]*judge.Judge{}
+	for _, id := range witnessIDs {
+		w, err := selectWitness(reg, id)
+		if err != nil {
+			return nil, err
+		}
+		judges[id] = judgeFor(client, modelID, w)
+	}
+	return judges, nil
+}
+
+// runCalibration grades each item repeat times with the judge of its witness,
+// prints each result to out and passes each record to save. inputs[i] is the
+// judge input of items[i].
+func runCalibration(ctx context.Context, out io.Writer, judges map[string]*judge.Judge, items []judge.CalibrationItem, inputs []judge.Input, repeat int, save func(calibrationRecord) error) (*calibrationTally, error) {
 	tally := newCalibrationTally()
 	for i, it := range items {
+		j, ok := judges[it.Witness]
+		if !ok {
+			return nil, fmt.Errorf("%s: no judge for witness %s", it.ID, it.Witness)
+		}
 		for run := 1; run <= repeat; run++ {
 			rec := j.Grade(ctx, inputs[i])
 			agreements := judge.Compare(it.Expect, rec)
-			tally.add(it.ID, rec, agreements)
+			tally.add(it.ID, it.Witness, rec, agreements)
 
-			if err := save(calibrationRecord{ID: it.ID, CaseID: it.CaseID, Run: run, Expect: it.Expect, Agreements: agreements, Judge: rec}); err != nil {
+			if err := save(calibrationRecord{ID: it.ID, CaseID: it.CaseID, Witness: it.Witness, Run: run, Expect: it.Expect, Agreements: agreements, Judge: rec}); err != nil {
 				return nil, fmt.Errorf("save calibration: %w", err)
 			}
 			if _, err := io.WriteString(out, calibrationLines(it, run, repeat, rec, agreements)); err != nil {
@@ -81,7 +132,7 @@ func runCalibration(ctx context.Context, out io.Writer, j *judge.Judge, items []
 
 // calibrationLines formats one judge call on one item:
 //
-//	cal-001  w1-0005  run 1/3  (from 20261222T023402Z-…-run1of3.jsonl)
+//	cal-001  w1-0005  w1  run 1/3  (from 20261222T023402Z-…-run1of3.jsonl)
 //	  ✓ faithfulness  fail
 //	  x tone  want fail, got pass — plain storyteller voice
 //	  · not scored: unsupported pass, completeness na, language pass
@@ -89,7 +140,7 @@ func runCalibration(ctx context.Context, out io.Writer, j *judge.Judge, items []
 // A judge error replaces the verdict lines with one ERROR line.
 func calibrationLines(it judge.CalibrationItem, run, total int, rec judge.Record, agreements []judge.Agreement) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s  %s  run %d/%d  (from %s)\n", it.ID, it.CaseID, run, total, it.From)
+	fmt.Fprintf(&b, "%s  %s  %s  run %d/%d  (from %s)\n", it.ID, it.CaseID, it.Witness, run, total, it.From)
 	if rec.Error != "" {
 		fmt.Fprintf(&b, "  ERROR — %s\n\n", rec.Error)
 		return b.String()
@@ -116,13 +167,18 @@ func calibrationLines(it judge.CalibrationItem, run, total int, rec judge.Record
 	return b.String()
 }
 
-// calibrationTally counts agreement per item and per criterion.
+// calibrationTally counts agreement per item, per criterion and per witness.
 type calibrationTally struct {
 	order      []string       // item IDs in the order first seen
 	itemRuns   map[string]int // item → judge calls
 	itemAgreed map[string]int // item → calls where every label agreed
 	critTotal  map[string]int // criterion → labeled verdicts
 	critAgreed map[string]int // criterion → labeled verdicts the judge agreed with
+	witOrder   []string       // witness IDs in the order first seen
+	witTotal   map[string]int // witness → labeled verdicts
+	witAgreed  map[string]int // witness → labeled verdicts the judge agreed with
+	witRuns    map[string]int // witness → judge calls
+	witAllOK   map[string]int // witness → calls where every label agreed
 	errors     int            // judge calls that failed
 }
 
@@ -132,15 +188,24 @@ func newCalibrationTally() *calibrationTally {
 		itemAgreed: map[string]int{},
 		critTotal:  map[string]int{},
 		critAgreed: map[string]int{},
+		witTotal:   map[string]int{},
+		witAgreed:  map[string]int{},
+		witRuns:    map[string]int{},
+		witAllOK:   map[string]int{},
 	}
 }
 
-// add records one judge call on item id. A failed call agrees with nothing.
-func (t *calibrationTally) add(id string, rec judge.Record, agreements []judge.Agreement) {
+// add records one judge call on item id of witness w. A failed call agrees
+// with nothing.
+func (t *calibrationTally) add(id, w string, rec judge.Record, agreements []judge.Agreement) {
 	if _, ok := t.itemRuns[id]; !ok {
 		t.order = append(t.order, id)
 	}
+	if _, ok := t.witRuns[w]; !ok {
+		t.witOrder = append(t.witOrder, w)
+	}
 	t.itemRuns[id]++
+	t.witRuns[w]++
 	if rec.Error != "" {
 		t.errors++
 	}
@@ -148,14 +213,17 @@ func (t *calibrationTally) add(id string, rec judge.Record, agreements []judge.A
 	all := rec.Error == ""
 	for _, a := range agreements {
 		t.critTotal[a.Criterion]++
+		t.witTotal[w]++
 		if a.Agree {
 			t.critAgreed[a.Criterion]++
+			t.witAgreed[w]++
 		} else {
 			all = false
 		}
 	}
 	if all {
 		t.itemAgreed[id]++
+		t.witAllOK[w]++
 	}
 }
 
@@ -170,12 +238,15 @@ func (t *calibrationTally) allAgreed() bool {
 	return true
 }
 
-// write prints agreement per criterion, then per item, then overall:
+// write prints agreement per criterion, then per item, then per witness,
+// then overall:
 //
 //	agreement by criterion:
 //	faithfulness  5/6
 //	agreement by item (calls where every label agreed):
 //	cal-001  3/3
+//	agreement by witness:
+//	w1  5/6 labeled verdicts, 2/3 calls where every label agreed
 //	overall: 5/6 labeled verdicts agreed (83.3%)
 //	judge errors: 1
 //
@@ -209,6 +280,16 @@ func (t *calibrationTally) write(out io.Writer) error {
 		fmt.Fprintf(&b, "%-*s  %d/%d\n", width, id, t.itemAgreed[id], t.itemRuns[id])
 	}
 
+	b.WriteString("agreement by witness:\n")
+	width = 0
+	for _, w := range t.witOrder {
+		width = max(width, len(w))
+	}
+	for _, w := range t.witOrder {
+		fmt.Fprintf(&b, "%-*s  %d/%d labeled verdicts, %d/%d calls where every label agreed\n",
+			width, w, t.witAgreed[w], t.witTotal[w], t.witAllOK[w], t.witRuns[w])
+	}
+
 	rate := 0.0
 	if total > 0 {
 		rate = 100 * float64(agreed) / float64(total)
@@ -228,40 +309,80 @@ func (t *calibrationTally) write(out io.Writer) error {
 const calibrationPath = "evals/judge-calibration.jsonl"
 
 // calibrate runs -calibrate-judge: it grades every calibration item repeat
-// times with the judge, saves each call to a calibration file in evals/runs
-// and prints the agreement. Calibration cases are looked up in casesPath, and
-// their sources in sourcesPath: the selected witness's files. It makes no
-// witness calls. It reports whether the judge agreed with every label in
-// every call.
-func calibrate(ctx context.Context, reg *config.Registry, w config.Witness, casesPath, sourcesPath string, repeat int) (bool, error) {
-	j, err := newJudge(reg, w)
+// times with the judge prompt rendered for the item's witness, saves each call
+// to a calibration file in evals/runs and prints the agreement. Each item's
+// case and sources come from its witness's files (witnessData). With only set
+// to a witness ID, only that witness's items run. It makes no witness calls.
+// It reports whether the judge agreed with every label in every call.
+func calibrate(ctx context.Context, reg *config.Registry, only string, repeat int) (bool, error) {
+	client, modelID, err := newJudgeClient(reg)
 	if err != nil {
 		return false, err
 	}
-	all, err := judge.LoadCalibration(calibrationPath)
+	if only != "" {
+		if _, err := selectWitness(reg, only); err != nil {
+			return false, err
+		}
+	}
+	known := map[string]bool{}
+	for id := range reg.Witnesses {
+		known[id] = true
+	}
+	all, err := judge.LoadCalibration(calibrationPath, known)
 	if err != nil {
 		return false, err
+	}
+	if only != "" {
+		all = slices.DeleteFunc(all, func(it judge.CalibrationItem) bool { return it.Witness != only })
+		if len(all) == 0 {
+			return false, fmt.Errorf("%s: no items for witness %s", calibrationPath, only)
+		}
 	}
 	// Only items the owner has approved are scored; drafts are listed.
 	items, drafts := judge.Approved(all)
 	if len(items) == 0 {
 		return false, fmt.Errorf("%s: no approved items (%d drafts); set \"status\": \"approved\" on the items whose verdicts you have confirmed", calibrationPath, len(drafts))
 	}
-	cases, err := evals.LoadCases(casesPath)
+
+	witnessIDs := itemWitnesses(items)
+	judges, err := calibrationJudges(client, modelID, reg, witnessIDs)
 	if err != nil {
-		return false, fmt.Errorf("load eval cases: %w", err)
+		return false, err
 	}
-	srcs, err := sources.LoadSources(sourcesPath)
-	if err != nil {
-		return false, fmt.Errorf("load witness sources: %w", err)
+	data := map[string]calibrationData{}
+	for _, id := range witnessIDs {
+		casesPath, sourcesPath, err := witnessData(reg.Witnesses[id])
+		if err != nil {
+			return false, err
+		}
+		cases, err := evals.LoadCases(casesPath)
+		if err != nil {
+			return false, fmt.Errorf("load eval cases of witness %s: %w", id, err)
+		}
+		srcs, err := sources.LoadSources(sourcesPath)
+		if err != nil {
+			return false, fmt.Errorf("load sources of witness %s: %w", id, err)
+		}
+		data[id] = calibrationData{cases: cases, sources: srcs}
 	}
 	// Every item is checked before the first paid call.
-	inputs, err := calibrationInputs(items, cases, srcs, w.ID)
+	inputs, err := calibrationInputs(items, data)
 	if err != nil {
 		return false, err
 	}
 
-	name := strings.TrimSuffix(evals.RunFileName(time.Now(), j.PromptVersion, j.ModelID), ".jsonl") + "-calibration.jsonl"
+	// One witness: the file is named after its judge prompt version. Several:
+	// after the judge prompt file; each record keeps its own version.
+	version := judges[witnessIDs[0]].PromptVersion
+	if len(witnessIDs) > 1 {
+		version = strings.TrimSuffix(filepath.Base(reg.JudgePrompt), filepath.Ext(reg.JudgePrompt))
+	}
+	var prompts []string
+	for _, id := range witnessIDs {
+		prompts = append(prompts, id+" "+judges[id].PromptVersion)
+	}
+
+	name := strings.TrimSuffix(evals.RunFileName(time.Now(), version, modelID), ".jsonl") + "-calibration.jsonl"
 	file, err := createRunFile("evals/runs", name)
 	if err != nil {
 		return false, err
@@ -279,14 +400,14 @@ func calibrate(ctx context.Context, reg *config.Registry, w config.Witness, case
 		return enc.Encode(r)
 	}
 
-	fmt.Printf("judge:      %s (%s)\nitems:      %d approved from %s, %d call(s) each\n",
-		j.ModelID, j.PromptVersion, len(items), calibrationPath, repeat)
+	fmt.Printf("judge:      %s\nprompts:    %s\nitems:      %d approved from %s, %d call(s) each\n",
+		modelID, strings.Join(prompts, ", "), len(items), calibrationPath, repeat)
 	if len(drafts) > 0 {
 		fmt.Printf("drafts:     %s (not scored)\n", strings.Join(drafts, ", "))
 	}
 	fmt.Printf("writing to: %s\n\n", file.Name())
 
-	tally, err := runCalibration(ctx, os.Stdout, j, items, inputs, repeat, save)
+	tally, err := runCalibration(ctx, os.Stdout, judges, items, inputs, repeat, save)
 	if err != nil {
 		return false, err
 	}

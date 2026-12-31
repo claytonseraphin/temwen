@@ -78,7 +78,7 @@ type Witness struct {
 	PromptText      string `yaml:"-"`
 	PromptVersion   string `yaml:"-"`
 	// JudgePromptText is the judge prompt rendered with this witness's
-	// glossary; empty when no judge is configured. JudgePromptVersion is its
+	// glossary, Kreyòl rules and handoff lines; empty when no judge is configured. JudgePromptVersion is its
 	// version, e.g. "judge@3f9a0c1d2b4e": witnesses with different glossaries
 	// get different judge versions.
 	JudgePromptText    string `yaml:"-"`
@@ -134,6 +134,27 @@ func (h HandoffLines) For(lang string) (line string, ok bool) {
 	return line, line != ""
 }
 
+// RenderHandoffLines renders the witness's handoff lines for a prompt's
+// {{handoff_lines}}: the earlier side first, then the later one. Each side is
+// a bullet naming its era and target ("Earlier era (to-1804), handing off to
+// w1:"), followed by one indented bullet per language with the quoted line
+// (ht, fr, en). It returns "" when the witness has no handoff.
+func RenderHandoffLines(w Witness) string {
+	var b strings.Builder
+	for _, side := range []struct{ dir, label string }{{Earlier, "Earlier"}, {Later, "Later"}} {
+		target, h, ok := w.HandoffTo(side.dir)
+		if !ok {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		fmt.Fprintf(&b, "- %s era (%s), handing off to %s:\n", side.label, h.Era, target)
+		fmt.Fprintf(&b, "  - ht: %q\n  - fr: %q\n  - en: %q", h.Lines.HT, h.Lines.FR, h.Lines.EN)
+	}
+	return b.String()
+}
+
 // MaxWords returns the witness's default_max_words, or 0 when it is not set.
 func (w Witness) MaxWords() int {
 	if w.DefaultMaxWords == nil {
@@ -172,18 +193,19 @@ func ReadPrompt(path string) (string, error) {
 }
 
 // loadPrompt reads the prompt at path and fills in its placeholders:
-// glossaryText replaces {{glossary}} and rulesText replaces {{kreyol_rules}}.
-// A placeholder whose replacement is empty (no file configured) is an error.
-func loadPrompt(path, glossaryText, rulesText string) (string, error) {
+// glossaryText replaces {{glossary}}, rulesText replaces {{kreyol_rules}} and
+// handoffText replaces {{handoff_lines}}. A placeholder whose replacement is
+// empty (no file configured, or a witness with no handoff) is an error.
+func loadPrompt(path, glossaryText, rulesText, handoffText string) (string, error) {
 	text, err := ReadPrompt(path)
 	if err != nil {
 		return "", err
 	}
-	return renderPrompt(text, glossaryText, rulesText)
+	return renderPrompt(text, glossaryText, rulesText, handoffText)
 }
 
 // renderPrompt fills in the placeholders of text; see loadPrompt.
-func renderPrompt(text, glossaryText, rulesText string) (string, error) {
+func renderPrompt(text, glossaryText, rulesText, handoffText string) (string, error) {
 	if strings.Contains(text, "{{glossary}}") {
 		if glossaryText == "" {
 			return "", fmt.Errorf("prompt uses {{glossary}} but no glossary is configured")
@@ -195,6 +217,12 @@ func renderPrompt(text, glossaryText, rulesText string) (string, error) {
 			return "", fmt.Errorf("prompt uses {{kreyol_rules}} but no kreyol rules are configured")
 		}
 		text = strings.ReplaceAll(text, "{{kreyol_rules}}", rulesText)
+	}
+	if strings.Contains(text, "{{handoff_lines}}") {
+		if handoffText == "" {
+			return "", fmt.Errorf("prompt uses {{handoff_lines}} but the witness has no handoff")
+		}
+		text = strings.ReplaceAll(text, "{{handoff_lines}}", handoffText)
 	}
 	return text, nil
 }
@@ -423,7 +451,9 @@ func Load(path string) (*Registry, error) {
 			renderedGlossary = glossary.Render(glossary.ForWitness(entries, id))
 		}
 
-		text, err := loadPrompt(filepath.Join(base, w.Prompt), renderedGlossary, renderedRules)
+		renderedHandoffs := RenderHandoffLines(w)
+
+		text, err := loadPrompt(filepath.Join(base, w.Prompt), renderedGlossary, renderedRules, renderedHandoffs)
 		if err != nil {
 			return nil, fmt.Errorf("witness %s: %w", id, err)
 		}
@@ -431,7 +461,7 @@ func Load(path string) (*Registry, error) {
 		w.PromptVersion = ComputePromptVersion(w.Prompt, w.PromptText)
 
 		if reg.JudgePrompt != "" {
-			text, err := renderPrompt(judgeText, renderedGlossary, renderedRules)
+			text, err := renderPrompt(judgeText, renderedGlossary, renderedRules, renderedHandoffs)
 			if err != nil {
 				return nil, fmt.Errorf("judge for witness %s: %w", id, err)
 			}

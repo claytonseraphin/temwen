@@ -84,7 +84,7 @@ Each entry: **Problem** (what went wrong or was needed), **Solution**, **Where**
 
 ### 4.2 Prompt rendering and versioning
 - **Problem:** the glossary and Kreyòl rules must reach the model, and every run must record exactly which prompt produced it.
-- **Solution:** placeholders `{{glossary}}` and `{{kreyol_rules}}` are rendered at load, once per witness (each witness has its own glossary, §4.5); the judge prompt is rendered once per witness too, so the judge grading a witness sees that witness's glossary. The **version is a hash of the rendered prompt** (`witness-1@…`, `judge@…`), so a glossary or rule change gives a new version, and a glossary entry tied to one witness changes only that witness's version and its judge version. `-print-prompt` (with `-witness`, and `-judge` for the judge prompt) shows exactly what the model receives.
+- **Solution:** placeholders `{{glossary}}`, `{{kreyol_rules}}` and `{{handoff_lines}}` are rendered at load, once per witness (each witness has its own glossary, §4.5); the judge prompt is rendered once per witness too, so the judge grading a witness sees that witness's glossary. `{{handoff_lines}}` lists the witness's handoff lines from the registry (earlier side, then later, each with its era, target and ht/fr/en line; `config.RenderHandoffLines`), so the judge can accept a handoff line word for word: w1 has only a later line, w2 an earlier and a later one. Using it for a witness with no handoff is a load error. The **version is a hash of the rendered prompt** (`witness-1@…`, `judge@…`), so a glossary or rule change gives a new version, and a glossary entry tied to one witness changes only that witness's version and its judge version. `-print-prompt` (with `-witness`, and `-judge` for the judge prompt) shows exactly what the model receives.
 - **Where:** `internal/config` (`renderPrompt`, `loadPrompt`).
 
 ### 4.3 The witness prompt
@@ -167,7 +167,7 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 - **Cases** (`evals/cases-<witness>.jsonl`, one file per witness): question, `lang`, `question_type` (`person` or empty), `source_ids`, `reference_answers`, and `expect` (required/banned phrases, expected/allowed sources, `max_words`, `should_handoff`, `no_numbers`). Strictly decoded: a misplaced field is an error with its line number.
 - **Reviews** (`evals/reviews.jsonl`): the owner's corrections of real answers (`model_answer`, `corrected_answer`, `issues`, `notes`). They are never sent to the model. They feed rules, the glossary, the prompt, judge calibration and, later, fine-tuning.
 - **Run files** (`evals/runs/`, gitignored): every case of every run with raw and fixed answers, checks, judge verdicts, prompt version and git commit. **Commit before every paid run** so the commit identifies the exact code, prompt and data.
-- **`-witness ID`** (default `w1`): picks the witness from the registry, its prompt, its cases from `evals/cases-<id>.jsonl` and its sources from `data/sources/sources-<source_shelf>.jsonl`. Every case in the file must name that witness. `-print-prompt` and `-calibrate-judge` use the selected witness too.
+- **`-witness ID`** (default `w1`): picks the witness from the registry, its prompt, its cases from `evals/cases-<id>.jsonl` and its sources from `data/sources/sources-<source_shelf>.jsonl`. Every case in the file must name that witness. `-print-prompt` uses the selected witness too; with `-calibrate-judge`, `-witness` only narrows the run to that witness's items (without it, every item runs, each with its own witness).
 - **`-runs N`:** repeats the set and reports pass rates per case, because one run proves little.
 
 ### 4.15 The LLM judge
@@ -179,6 +179,7 @@ Deterministic checks run on the **raw** answer, so they always measure the model
   - **Owner decisions are in its prompt:** "dwe" keeps a law's force; what a person did not do is not a required stage.
   - **Generic examples only,** so it isn't taught the calibration answers.
 - **Calibration:** `evals/judge-calibration.jsonl` holds full answers with owner-approved labels: known errors plus **counterweights** (the same answers corrected), so a judge that failed everything couldn't look accurate. `-calibrate-judge -judge-repeat 3` must agree on every label, 3 out of 3, before the judge is trusted. First result: 60/60. Re-run it whenever `judge.md`, the glossary or the rules change, and add items for each new witness.
+- **Per-witness calibration:** every item names its `witness` (required; a missing or unknown one is a load error naming the item). The judge prompt differs per witness (glossary, rules), so an item is graded with the prompt rendered for its own witness, and its case and sources come from that witness's files; before this field, every item was graded as w1. One judge client is shared, with one judge per witness, so items of the same witness share one prompt (and one prompt cache). Each call's line shows the witness (`cal-016  w2-0003  w2  run 1/3 …`), each record saves it, and the summary adds `agreement by witness:` (labeled verdicts agreed, and calls where every label agreed). The run file is named after the judge prompt version when one witness runs, and after the judge prompt file (`judge`) when several do; each record keeps its own `prompt_version`. `-witness wN` runs only that witness's items.
 - **How its flags are used:**
 
 | Judge flags | Where it goes |
@@ -188,7 +189,7 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 | A behavior across many answers (meta-talk, adding interpretation, mixing sources) | The prompt |
 | One-off meaning or wording errors | Owner's review, with the correction |
 
-- **Where:** `internal/judge/`, `prompts/judge.md`.
+- **Where:** `internal/judge/` (`calibration.go`: items, loading), `prompts/judge.md`, `cmd/temwen-eval/calibrate.go` (per-witness judges, inputs, tally).
 
 ### 4.16 Prompt caching (Anthropic)
 - **Problem:** the system prompt (persona, rules, rendered glossary and Kreyòl rules) is the same on every call of a run, yet it was paid in full on every witness and judge call.
@@ -257,4 +258,6 @@ Deterministic checks run on the **raw** answer, so they always measure the model
 | One case file and one source file per witness, picked by `-witness` | each witness is run and measured on its own; the file names follow from the registry, so adding a witness needs no code change |
 | Glossary entries may be tied to witnesses; shared by default | names change with the era ("Okap" is Cap-Français for w1, Cap-Haïtien for w2); a default of shared kept every existing entry and prompt version unchanged |
 | The judge prompt is rendered per witness, with a version per witness | the judge must grade by the same glossary the witness was given, or it would flag w2's correct "Cap-Haïtien" against w1's entry |
+| The judge's handoff lines come from the registry, through `{{handoff_lines}}` | the judge prompt once hard-coded w1's line, so a correct w2 handoff would fail; the registry is already the one place the lines live (the router speaks them), so the judge can't drift from them |
+| Calibration items name their witness; required, no default | an item graded with another witness's prompt and sources measures nothing; a default of w1 would silently mis-grade every w2 item added without the field |
 | Cache only the system prompt, on by default for Anthropic models | it is the only part that repeats on every call; the user message changes, so caching it would pay the write premium for nothing |

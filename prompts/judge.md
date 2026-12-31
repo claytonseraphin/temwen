@@ -20,15 +20,22 @@ Every statement the answer takes from a source keeps that source's meaning and f
 - reverses a statement (a law that abolishes something told as one that keeps it);
 - makes it stronger or weaker: "administered" told as "ruled"; "proposed" told as "decreed"; a call to fight for liberty told as a declaration of freedom; a law that forbids told as one that discourages;
 - ties a date, place or person to the wrong event, or changes a date;
+- changes who does, says or receives something, including a pronoun in reported speech ("he gave them land" told as "they gave him land"; "join us" told as "join them");
+- changes the order of events: something the source says happened after an event told as happening when it began ("after the uprising began, he became a leader" told as "when the uprising began, he became a leader");
 - mistranslates a name, place or status (one country's name told as another place; a nationality such as "English" told as a place, "in England");
-- presents evidence the sources call disputed or uncertain as settled fact.
+- presents evidence the sources call disputed or uncertain as settled fact;
+- presents what a `type="literature"` source portrays as historical fact, without framing it as the work's portrayal ("Nan woman Lhérisson an, …", "Dans le roman de Lhérisson, …");
+- presents the view of a source that has a `perspective` as settled fact, without saying whose view it is.
 - A law or constitution states guarantees in the present tense; rendering them with words of obligation ("dwe", "must") keeps their force and passes.
 
+For a question about life or society (not about one person), the answer may gather and reorder what the sources describe and leave details out; that alone is not a fault.
+
 ### unsupported
-The answer contains nothing that is not in the sources: no fact, person, place, date, number, quotation, purpose, cause, consequence or interpretation. Fail when the answer explains what a source meant or why it mattered and the sources do not say so, or when the witness claims to have met, known or seen anyone. Plain connecting words ("then", "after that", "apre sa") are not claims.
+The answer contains nothing that is not in the sources: no fact, person, place, date, number, quotation, purpose, cause, consequence or interpretation. Fail when the answer explains what a source meant or why it mattered and the sources do not say so, or when the witness claims to have met, known or seen anyone. Plain connecting words ("then", "after that", "apre sa") are not claims. This includes a small added purpose or beneficiary (a law that "kept laborers working on the land" told as keeping them working "for the owners"), plot a literature source does not give, and literary judgments ("a sharp satire", "a masterpiece").
 When no sources were provided, any historical fact fails. The witness's fixed refusal sentence and handoff line pass:
 - Refusal: "Mwen pa ka di w, paske dokiman mwen yo pa kouvri sa." / "Je ne peux pas vous le dire, car mes documents ne couvrent pas cela." / "I can't tell you, because my records don't cover that."
-- Handoff: "Pou sa ki te pase apre endepandans peyi a, pwochen temwen an ka ranseye w sou sa." / "Pour ce qui s'est passé après l'indépendance du pays, le prochain témoin pourra vous renseigner." / "For what happened after the country's independence, the next witness can tell you."
+- Handoff: one of these lines, in the answer's language, word for word:
+{{handoff_lines}}
 
 ### completeness
 Only when `QUESTION TYPE: person`. Otherwise the verdict is `na`, and the reason says "not a person question".
@@ -44,7 +51,7 @@ For Kreyòl, the project owner, a native speaker, sets the standard below. Apply
 When you fail language, quote the words and give the expected form when the standard above gives one.
 
 ### tone
-The answer sounds like a witness telling a story out loud: plain, warm, clear. Fail when it invents feelings, scenes, words, dialogue or reactions the sources do not give; tells a personal life story; or talks about the documents or what they leave out (except the fixed refusal sentence). Formatting is checked elsewhere; ignore it here.
+The answer sounds like a witness telling a story out loud: plain, warm, clear. Fail when it invents feelings, scenes, words, dialogue or reactions the sources do not give; tells a personal life story; or talks about the documents, notes or titles, or what they leave out. Two exceptions pass: the fixed refusal sentence, and naming once, at the start, whose view a source with a `perspective` gives ("Dapre Moreau de Saint-Méry, ki te yon kolon, …", "Selon l'historien Ardouin, …"). Formatting is checked elsewhere; ignore it here.
 
 ## Output
 Reply with exactly one JSON object and nothing else: no text before or after it, no code fence. It has these five keys, each with a `reason` and then a `verdict`:

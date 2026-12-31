@@ -19,20 +19,36 @@ const errNoJudge = "-judge needs judge_model and judge_prompt in the registry"
 // rendered for witness w (its glossary). Like the witness client, it reads
 // the API key here, so a missing key fails before any call.
 func newJudge(reg *config.Registry, w config.Witness) (*judge.Judge, error) {
+	client, modelID, err := newJudgeClient(reg)
+	if err != nil {
+		return nil, err
+	}
+	return judgeFor(client, modelID, w), nil
+}
+
+// newJudgeClient builds the client of the registry's judge model and returns
+// it with the model's ID.
+func newJudgeClient(reg *config.Registry) (llm.ChatModel, string, error) {
 	if reg.JudgeModel == "" {
-		return nil, errors.New(errNoJudge)
+		return nil, "", errors.New(errNoJudge)
 	}
 	model := reg.Models[reg.JudgeModel] // Load checked that it exists
 	client, err := llm.New(model)
 	if err != nil {
-		return nil, fmt.Errorf("create judge client: %w", err)
+		return nil, "", fmt.Errorf("create judge client: %w", err)
 	}
+	return client, model.ID, nil
+}
+
+// judgeFor returns a judge on client with the judge prompt the registry
+// rendered for witness w: its glossary entries and the Kreyòl rules.
+func judgeFor(client llm.ChatModel, modelID string, w config.Witness) *judge.Judge {
 	return &judge.Judge{
 		Client:        client,
-		ModelID:       model.ID,
+		ModelID:       modelID,
 		Prompt:        w.JudgePromptText,
 		PromptVersion: w.JudgePromptVersion,
-	}, nil
+	}
 }
 
 // judgeInput builds what the judge sees for case c: the same sources the

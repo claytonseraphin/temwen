@@ -27,6 +27,7 @@ go run ./cmd/temwen-eval                       # run w1's eval cases (from the r
 go run ./cmd/temwen-eval -witness w2           # run another witness: evals/cases-w2.jsonl, data/sources/sources-<shelf>.jsonl
 go run ./cmd/temwen-eval -model claude-haiku-think   # run with another registry model instead of default_model
 go run ./cmd/temwen-eval -print-prompt         # show exactly what the model receives as its system prompt (no API key, no model call)
+go run ./cmd/temwen-eval -calibrate-judge -judge-repeat 3   # grade evals/judge-calibration.jsonl (every witness; -witness wN for one)
 gofmt -w .                                     # format
 ```
 
@@ -50,7 +51,7 @@ internal/sources/      Source struct, Load → map[id]Source
 internal/witness/      Answer, ParseAnswer (spoken text + SOURCES: + HANDOFF: lines), JoinLines
 internal/evals/        Case/Expect, LoadCases, CheckTurn (no case needed) and Check (case checks); months.go = month names, owner-reviewed
 config/registry.yaml   witnesses, models, default_model, glossary path
-prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}} and {{kreyol_rules}}
+prompts/               witness system prompts (witness-1.md, …), may contain {{glossary}}, {{kreyol_rules}} and {{handoff_lines}}
 data/glossary.jsonl    shared Kreyòl glossary
 data/sources/          source texts, one JSONL file per witness shelf
 evals/                 cases-<witness>.jsonl, reviews.jsonl, kreyol-rules.jsonl, runs/ (gitignored)
@@ -63,7 +64,7 @@ Dependencies point one way: `cmd` → `internal/*`; `evals` → `witness`, `krey
 
 ## Architecture
 
-**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt, glossary and Kreyòl rules paths **relative to the registry file**, loads the glossary (checking its `witnesses` IDs against the registry) and the rules once, renders the glossary **per witness** (shared entries + that witness's, `glossary.ForWitness`), replaces `{{glossary}}` and `{{kreyol_rules}}` in each witness prompt and in the judge prompt rendered for that witness (`Witness.JudgePromptText`/`JudgePromptVersion`, so the judge sees the glossary of the witness it grades) (error if a placeholder is used with no file configured), then computes `PromptVersion` as `<prompt file name>@<first 12 hash characters>` (e.g. `witness-1@cc2fd71b9ef0`), hashing the **rendered** prompt. Then `validate` (handoffs: keyed by target, `direction` earlier/later with one per side, `era` and ht/fr/en `lines` required, no self-handoff, a target with no witness yet allowed; `default_max_words` > 0 when set) and `validateModels`.
+**Startup (once):** `config.Load` decodes `registry.yaml` with a `yaml.Decoder` and `KnownFields(true)`: any key without a matching struct field is an error listing its line (including `id` and `prompt_version`, which are set in code), except under a model's free-form `extra`. It then sets each witness/model `ID` from its map key, resolves prompt, glossary and Kreyòl rules paths **relative to the registry file**, loads the glossary (checking its `witnesses` IDs against the registry) and the rules once, renders the glossary **per witness** (shared entries + that witness's, `glossary.ForWitness`), replaces `{{glossary}}`, `{{kreyol_rules}}` and `{{handoff_lines}}` (that witness's registry handoff lines, earlier side then later, ht/fr/en: `config.RenderHandoffLines`) in each witness prompt and in the judge prompt rendered for that witness (`Witness.JudgePromptText`/`JudgePromptVersion`, so the judge sees the glossary and handoff lines of the witness it grades) (error if a placeholder is used with no file configured, or `{{handoff_lines}}` for a witness with no handoff), then computes `PromptVersion` as `<prompt file name>@<first 12 hash characters>` (e.g. `witness-1@cc2fd71b9ef0`), hashing the **rendered** prompt. Then `validate` (handoffs: keyed by target, `direction` earlier/later with one per side, `era` and ht/fr/en `lines` required, no self-handoff, a target with no witness yet allowed; `default_max_words` > 0 when set) and `validateModels`.
 
 **Witness `default_max_words`** (optional int in `registry.yaml`): the witness's `spoken_length` limit when a case sets no `max_words`. A `*int`, so an explicit `0` is a load error, not "unset"; `Witness.MaxWords()` returns 0 when unset.
 
